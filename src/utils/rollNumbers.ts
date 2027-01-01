@@ -4,7 +4,7 @@ import { SectionId } from '../types';
  * Generates all valid roll numbers according to the exact specification:
  * - 24HM1A3001 through 24HM1A30G7:
  *   01-99, then A0-A9, B0-B9, C0-C9, D0-D9, E0-E9, F0-F9, G0-G7
- * - 25HM1A3001 through 25HM1A3011
+ * - 25HM5A3001 through 25HM5A3011
  */
 export function generateAllowedRollNumbers(): string[] {
   const list: string[] = [];
@@ -27,9 +27,9 @@ export function generateAllowedRollNumbers(): string[] {
     list.push(`24HM1A30G${d}`);
   }
 
-  // 25HM1A3001 .. 25HM1A3011
+  // 25HM5A3001 .. 25HM5A3011
   for (let i = 1; i <= 11; i++) {
-    list.push(`25HM1A30${String(i).padStart(2, '0')}`);
+    list.push(`25HM5A30${String(i).padStart(2, '0')}`);
   }
 
   return list;
@@ -61,7 +61,7 @@ export function validateStudentEmail(
     return {
       valid: false,
       normalizedEmail,
-      reason: 'Enter an allowed roll number (24HM1A3001–24HM1A30G7 or 25HM1A3001–25HM1A3011) first.',
+      reason: 'Enter an allowed roll number (24HM1A3001–24HM1A30G7 or 25HM5A3001–25HM5A3011) first.',
     };
   }
 

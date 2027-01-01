@@ -65,7 +65,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
     if (!isValidAllowedRollNumber(normalizedRoll)) {
       setError(
-        'Roll number must be in 24HM1A3001–24HM1A30G7 or 25HM1A3001–25HM1A3011.'
+        'Roll number must be in 24HM1A3001–24HM1A30G7 or 25HM5A3001–25HM5A3011.'
       );
       return;
     }
@@ -193,7 +193,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 <div style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
                   {rollNumber.length === 0 ? (
                     <span style={{ color: 'var(--text-muted)' }}>
-                      Allowed: 24HM1A3001–24HM1A30G7 and 25HM1A3001–25HM1A3011
+                      Allowed: 24HM1A3001–24HM1A30G7 and 25HM5A3001–25HM5A3011
                     </span>
                   ) : rollValid ? (
                     <span style={{ color: 'var(--emerald)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>

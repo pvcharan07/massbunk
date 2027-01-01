@@ -30,8 +30,8 @@ import { getOfficialTimetable } from '../data/timetables';
 import { StudentAttendanceMap } from '../types';
 
 describe('Roll number validation', () => {
-  it('generates exact 24HM1A3001..24HM1A30G7 and 25HM1A3001..25HM1A3011 ranges', () => {
-    // 99 (01-99) + 60 (A0-F9) + 8 (G0-G7) + 11 (25HM..01-11) = 178
+  it('generates exact 24HM1A3001..24HM1A30G7 and 25HM5A3001..25HM5A3011 ranges', () => {
+    // 99 (01-99) + 60 (A0-F9) + 8 (G0-G7) + 11 (25HM5A3001-11) = 178
     expect(ALLOWED_ROLL_NUMBERS.length).toBe(178);
     expect(isValidAllowedRollNumber('24HM1A3001')).toBe(true);
     expect(isValidAllowedRollNumber('24hm1a3099')).toBe(true);
@@ -39,9 +39,10 @@ describe('Roll number validation', () => {
     expect(isValidAllowedRollNumber('24HM1A30G7')).toBe(true);
     expect(isValidAllowedRollNumber('24HM1A30G8')).toBe(false);
     expect(isValidAllowedRollNumber('24HM1A30H0')).toBe(false);
-    expect(isValidAllowedRollNumber('25HM1A3001')).toBe(true);
-    expect(isValidAllowedRollNumber('25HM1A3011')).toBe(true);
-    expect(isValidAllowedRollNumber('25HM1A3012')).toBe(false);
+    expect(isValidAllowedRollNumber('25HM5A3001')).toBe(true);
+    expect(isValidAllowedRollNumber('25HM5A3011')).toBe(true);
+    expect(isValidAllowedRollNumber('25HM5A3012')).toBe(false);
+    expect(isValidAllowedRollNumber('25HM1A3001')).toBe(false);
   });
 
   it('allows personal email when paired with an allowed roll number', () => {

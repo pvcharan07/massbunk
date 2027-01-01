@@ -376,7 +376,7 @@ const server = http.createServer(async (req, res) => {
 
       if (!isValidAllowedRollNumber(roll)) {
         return sendJson(res, 400, {
-          error: 'Roll number must be in 24HM1A3001–24HM1A30G7 or 25HM1A3001–25HM1A3011.',
+          error: 'Roll number must be in 24HM1A3001–24HM1A30G7 or 25HM5A3001–25HM5A3011.',
         });
       }
       if (!isValidEmail(email)) {
@@ -429,7 +429,7 @@ const server = http.createServer(async (req, res) => {
 
       if (!isValidAllowedRollNumber(roll)) {
         return sendJson(res, 400, {
-          error: 'Roll number must be in 24HM1A3001–24HM1A30G7 or 25HM1A3001–25HM1A3011.',
+          error: 'Roll number must be in 24HM1A3001–24HM1A30G7 or 25HM5A3001–25HM5A3011.',
         });
       }
 

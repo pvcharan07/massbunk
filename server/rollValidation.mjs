@@ -13,7 +13,7 @@ export function generateAllowedRollNumbers() {
     list.push(`24HM1A30G${d}`);
   }
   for (let i = 1; i <= 11; i++) {
-    list.push(`25HM1A30${String(i).padStart(2, '0')}`);
+    list.push(`25HM5A30${String(i).padStart(2, '0')}`);
   }
   return list;
 }
