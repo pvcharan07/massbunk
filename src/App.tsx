@@ -18,6 +18,7 @@ import {
   getAuthToken,
   getCachedMe,
   getCachedTimetable,
+  saveLastLoginHints,
   setAuthToken,
   setCachedMe,
 } from './utils/api';
@@ -62,11 +63,15 @@ export const App: React.FC = () => {
     apiFetchMe()
       .then((loaded) => {
         setStore(loaded);
+        saveLastLoginHints(loaded.profile.rollNumber, loaded.profile.email);
         return apiLoadSectionTimetable(loaded.profile.section).then(setTimetable);
       })
-      .catch(() => {
-        setAuthToken(null);
-        setStore(null);
+      .catch((err: Error & { status?: number }) => {
+        // Never auto-logout on network/wake-up/5xx errors; only reset if server explicitly rejects token (401)
+        if (err?.status === 401) {
+          setAuthToken(null);
+          setStore(null);
+        }
       })
       .finally(() => setInitializing(false));
   }, []);
@@ -114,6 +119,7 @@ export const App: React.FC = () => {
 
   const handleAuthenticated = async (authenticatedStore: StudentStore) => {
     setCachedMe(authenticatedStore);
+    saveLastLoginHints(authenticatedStore.profile.rollNumber, authenticatedStore.profile.email);
     setStore(authenticatedStore);
     const tt = await apiLoadSectionTimetable(authenticatedStore.profile.section).catch(() =>
       getOfficialTimetable(authenticatedStore.profile.section)

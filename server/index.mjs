@@ -97,10 +97,11 @@ function verifyPassword(password, storedHash) {
 function createSession(rollNumber) {
   const token = crypto.randomBytes(32).toString('hex');
   const now = new Date();
-  const expires = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+  // Persistent session: never expires automatically unless user explicitly signs out
+  const neverExpires = '9999-12-31T23:59:59.999Z';
   db.prepare(
     'INSERT INTO sessions (token, roll_number, created_at, expires_at) VALUES (?, ?, ?, ?)'
-  ).run(token, rollNumber, now.toISOString(), expires.toISOString());
+  ).run(token, rollNumber, now.toISOString(), neverExpires);
   return token;
 }
 
@@ -110,13 +111,9 @@ function getAuthenticatedRoll(req) {
   const token = authHeader.slice(7).trim();
   if (!token) return null;
   const row = db
-    .prepare('SELECT roll_number, expires_at FROM sessions WHERE token = ?')
+    .prepare('SELECT roll_number FROM sessions WHERE token = ?')
     .get(token);
   if (!row) return null;
-  if (new Date(row.expires_at).getTime() < Date.now()) {
-    db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
-    return null;
-  }
   return { rollNumber: row.roll_number, token };
 }
 
@@ -286,10 +283,10 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/events' && req.method === 'GET') {
       const token = url.searchParams.get('token') || '';
       const row = token
-        ? db.prepare('SELECT roll_number, expires_at FROM sessions WHERE token = ?').get(token)
+        ? db.prepare('SELECT roll_number FROM sessions WHERE token = ?').get(token)
         : null;
-      if (!row || new Date(row.expires_at).getTime() < Date.now()) {
-        return sendJson(res, 401, { error: 'Unauthorized' });
+      if (!row) {
+        return sendJson(res, 401, { error: 'Unauthorized' }, req);
       }
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',

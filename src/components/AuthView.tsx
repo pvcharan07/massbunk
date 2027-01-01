@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { AlertCircle, CheckCircle2, Lock, LogIn, UserPlus } from 'lucide-react';
 import { SectionId, StudentStore } from '../types';
-import { apiLogin, apiRegister } from '../utils/api';
+import { apiLogin, apiRegister, getLastLoginHints } from '../utils/api';
 import {
   ALLOWED_ROLL_NUMBERS,
   isValidAllowedRollNumber,
@@ -16,8 +16,8 @@ interface AuthViewProps {
 
 export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
   const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [rollNumber, setRollNumber] = useState('');
-  const [email, setEmail] = useState('');
+  const [rollNumber, setRollNumber] = useState(() => getLastLoginHints()?.rollNumber ?? '');
+  const [email, setEmail] = useState(() => getLastLoginHints()?.email ?? '');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [section, setSection] = useState<SectionId>('B');

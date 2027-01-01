@@ -61,7 +61,11 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(url, { ...options, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || `Request failed (${res.status})`);
+    const err = new Error(data.error || `Request failed (${res.status})`) as Error & {
+      status?: number;
+    };
+    err.status = res.status;
+    throw err;
   }
   return data as T;
 }
@@ -106,6 +110,21 @@ export async function apiFetchMe(): Promise<StudentStore> {
   const res = await apiFetch<{ store: StudentStore }>('/api/me');
   setCachedMe(res.store);
   return res.store;
+}
+
+const LAST_CREDS_KEY = 'massbunk_last_login_v1';
+
+export function saveLastLoginHints(rollNumber: string, email: string): void {
+  localStorage.setItem(LAST_CREDS_KEY, JSON.stringify({ rollNumber, email }));
+}
+
+export function getLastLoginHints(): { rollNumber: string; email: string } | null {
+  try {
+    const raw = localStorage.getItem(LAST_CREDS_KEY);
+    return raw ? (JSON.parse(raw) as { rollNumber: string; email: string }) : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function apiUpdateProfile(

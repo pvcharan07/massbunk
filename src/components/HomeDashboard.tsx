@@ -140,6 +140,11 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     [timetable, attendance, semesterStartISO, profile.targetPercentage, now]
   );
 
+  const currentWeekStats = useMemo(
+    () => weeklyBreakdown.find((w) => w.isCurrentWeek) ?? weeklyBreakdown[0] ?? null,
+    [weeklyBreakdown]
+  );
+
   const subjectMatrix = useMemo(
     () => calculateSubjectMatrix(timetable, semesterAttendance, profile.targetPercentage),
     [timetable, semesterAttendance, profile.targetPercentage]
@@ -449,8 +454,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         </div>
       </div>
 
-      {/* Top KPI Row: Overall (Sem) & This Month with visual progress bars */}
-      <div className="grid-2">
+      {/* Separate KPI Cards: Overall (Semester), This Month, and This Week */}
+      <div className="grid-3">
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
             <div>
@@ -627,6 +632,77 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   : currentMonthCompleted.status === 'below_target'
                   ? `Below ${profile.targetPercentage}% target (${currentMonthCompleted.targetMarginPp.toFixed(1)} pp)`
                   : `+${currentMonthCompleted.targetMarginPp.toFixed(1)} pp above ${profile.targetPercentage}% target`}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Dedicated This Week Card */}
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
+                THIS WEEK
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                {currentWeekStats ? currentWeekStats.label : 'Weekly Attendance'}
+              </div>
+            </div>
+            <span className="badge badge-neutral mono">
+              {currentWeekStats ? `Week ${currentWeekStats.weekNumber}` : 'Week'}
+            </span>
+          </div>
+          <div className="mono" style={{ fontSize: 32, fontWeight: 800, margin: '8px 0 6px' }}>
+            {currentWeekStats ? `${currentWeekStats.percentage.toFixed(1)}%` : '0.0%'}
+          </div>
+          {!currentWeekStats || currentWeekStats.completedPeriods === 0 ? (
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              No completed classes this week yet
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div
+                style={{
+                  height: 8,
+                  borderRadius: 999,
+                  background: 'var(--surface-muted)',
+                  overflow: 'hidden',
+                }}
+              >
+                <div
+                  style={{
+                    width: `${Math.min(100, Math.max(0, currentWeekStats.percentage))}%`,
+                    height: '100%',
+                    background:
+                      currentWeekStats.status === 'detained_risk'
+                        ? 'var(--rose)'
+                        : currentWeekStats.status === 'below_target'
+                        ? 'var(--amber)'
+                        : 'var(--emerald)',
+                  }}
+                />
+              </div>
+              <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}>
+                {currentWeekStats.attendedPeriods} Attended / {currentWeekStats.completedPeriods} Completed classes
+              </span>
+              <span className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                Present: {currentWeekStats.attendedPeriods} · Absent: {currentWeekStats.absentPeriods} ·{' '}
+                {currentWeekStats.points >= 0 ? `+${currentWeekStats.points}` : currentWeekStats.points} pts
+              </span>
+              <span
+                className={`badge ${
+                  currentWeekStats.status === 'detained_risk'
+                    ? 'badge-absent'
+                    : currentWeekStats.status === 'below_target'
+                    ? 'badge-pending'
+                    : 'badge-present'
+                }`}
+              >
+                {currentWeekStats.status === 'detained_risk'
+                  ? `Detained (<75%) · ${(currentWeekStats.percentage - 75).toFixed(1)} pp`
+                  : currentWeekStats.status === 'below_target'
+                  ? `Below ${profile.targetPercentage}% target (${(currentWeekStats.percentage - profile.targetPercentage).toFixed(1)} pp)`
+                  : `+${(currentWeekStats.percentage - profile.targetPercentage).toFixed(1)} pp above ${profile.targetPercentage}% target`}
               </span>
             </div>
           )}
