@@ -77,13 +77,17 @@ export const BottomDock: React.FC<BottomDockProps> = ({
     }
   };
 
-  useEffect(() => {
-    return () => clearLongPressTimer();
-  }, []);
-
   const enterScrubMode = (initialFrac: number) => {
     pointerStateRef.current.scrubbing = true;
     pointerStateRef.current.latestFraction = initialFrac;
+    const pid = pointerStateRef.current.pointerId;
+    if (pid !== null) {
+      try {
+        innerRef.current?.setPointerCapture(pid);
+      } catch {
+        // Ignore capture failures
+      }
+    }
     setIsScrubbing(true);
     setScrubFraction(initialFrac);
     onScrubProgress(initialFrac);
@@ -94,9 +98,24 @@ export const BottomDock: React.FC<BottomDockProps> = ({
     }
   };
 
+  const cleanupWindowListenersRef = useRef<(() => void) | null>(null);
+
+  const detachWindowListeners = () => {
+    cleanupWindowListenersRef.current?.();
+    cleanupWindowListenersRef.current = null;
+  };
+
+  useEffect(() => {
+    return () => {
+      clearLongPressTimer();
+      detachWindowListeners();
+    };
+  }, []);
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     clearLongPressTimer();
+    detachWindowListeners();
 
     const startFrac = computeDockFraction(e.clientX);
     pointerStateRef.current = {
@@ -109,11 +128,22 @@ export const BottomDock: React.FC<BottomDockProps> = ({
     };
     setIsPressing(true);
 
-    try {
-      innerRef.current?.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore capture failures
-    }
+    // Track pointerup/cancel at window level until scrub mode engages so quick
+    // taps on child <button> elements never lose their native click target.
+    const onWinUp = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerStateRef.current.pointerId) return;
+      finishPointerById(ev.pointerId, false);
+    };
+    const onWinCancel = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerStateRef.current.pointerId) return;
+      finishPointerById(ev.pointerId, true);
+    };
+    window.addEventListener('pointerup', onWinUp);
+    window.addEventListener('pointercancel', onWinCancel);
+    cleanupWindowListenersRef.current = () => {
+      window.removeEventListener('pointerup', onWinUp);
+      window.removeEventListener('pointercancel', onWinCancel);
+    };
 
     timerRef.current = window.setTimeout(() => {
       if (pointerStateRef.current.active && !pointerStateRef.current.scrubbing) {
@@ -133,14 +163,13 @@ export const BottomDock: React.FC<BottomDockProps> = ({
       // Cancel long press only if the user drags far vertically away from the dock
       if (Math.abs(dy) > 34) {
         clearLongPressTimer();
+        detachWindowListeners();
         setIsPressing(false);
         ps.active = false;
         return;
       }
       ps.latestFraction = computeDockFraction(e.clientX);
-      // If user moves sideways after initiating a tap/hold, cancel click if far
       if (Math.abs(dx) > 14 && timerRef.current !== null) {
-        // Keep long press timer running if staying on the dock bar
         ps.latestFraction = computeDockFraction(e.clientX);
       }
       return;
@@ -152,11 +181,12 @@ export const BottomDock: React.FC<BottomDockProps> = ({
     onScrubProgress(nextFrac);
   };
 
-  const finishPointer = (e: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
+  const finishPointerById = (pointerId: number, cancelled = false) => {
     const ps = pointerStateRef.current;
-    if (!ps.active || ps.pointerId !== e.pointerId) return;
+    if (!ps.active || ps.pointerId !== pointerId) return;
 
     clearLongPressTimer();
+    detachWindowListeners();
     const wasScrubbing = ps.scrubbing;
     const targetTab = PAGER_TABS[Math.round(Math.min(2, Math.max(0, ps.latestFraction)))];
 
@@ -169,8 +199,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
     onScrubProgress(null);
 
     try {
-      if (innerRef.current?.hasPointerCapture(e.pointerId)) {
-        innerRef.current.releasePointerCapture(e.pointerId);
+      if (innerRef.current?.hasPointerCapture(pointerId)) {
+        innerRef.current.releasePointerCapture(pointerId);
       }
     } catch {
       // Ignore
@@ -180,6 +210,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
       suppressClickUntilRef.current = Date.now() + 180;
       onSelectTab(targetTab);
     }
+  };
+
+  const finishPointer = (e: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
+    finishPointerById(e.pointerId, cancelled);
   };
 
   return (
