@@ -3,7 +3,7 @@ import { Calendar, CheckCircle2, Home, Moon, Sun, User } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthView } from './components/AuthView';
 import { HomeDashboard } from './components/HomeDashboard';
-import { BgThemeId, MarbleWaterBg } from './components/MarbleWaterBg';
+import { BgThemeId, MarbleWaterBg, SavedWallpaper } from './components/MarbleWaterBg';
 import { ProfilePage } from './components/ProfilePage';
 import { SchedulePage } from './components/SchedulePage';
 import { getOfficialTimetable } from './data/timetables';
@@ -52,14 +52,40 @@ export const App: React.FC = () => {
     return saved === 'light' ? 'light' : 'dark';
   });
   const [bgTheme, setBgTheme] = useState<BgThemeId>(() => {
-    const saved = localStorage.getItem('massbunk_bg_theme_v1');
-    return saved === 'ocean' || saved === 'forest' || saved === 'sunset' ? saved : 'marble';
+    const saved = localStorage.getItem('massbunk_bg_theme_v1') as BgThemeId | null;
+    const allowed: BgThemeId[] = [
+      'marble',
+      'ocean',
+      'forest',
+      'sunset',
+      'aurora',
+      'lavender',
+      'indigo',
+      'rose',
+    ];
+    return saved && allowed.includes(saved) ? saved : 'marble';
   });
   const [customWallpaper, setCustomWallpaper] = useState<string | null>(() => {
     try {
       return localStorage.getItem('massbunk_custom_wallpaper_v1');
     } catch {
       return null;
+    }
+  });
+  const [savedWallpapers, setSavedWallpapers] = useState<SavedWallpaper[]>(() => {
+    try {
+      const raw = localStorage.getItem('massbunk_saved_wallpapers_v1');
+      const parsed = raw ? (JSON.parse(raw) as SavedWallpaper[]) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [iosGlass, setIosGlass] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('massbunk_ios_glass_v1') === 'on';
+    } catch {
+      return false;
     }
   });
   const [realtimeLive, setRealtimeLive] = useState(false);
@@ -90,6 +116,19 @@ export const App: React.FC = () => {
       // Ignore storage quota errors
     }
   }, [customWallpaper]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('massbunk_saved_wallpapers_v1', JSON.stringify(savedWallpapers));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [savedWallpapers]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-ios-glass', iosGlass ? 'on' : 'off');
+    localStorage.setItem('massbunk_ios_glass_v1', iosGlass ? 'on' : 'off');
+  }, [iosGlass]);
 
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -495,12 +534,42 @@ export const App: React.FC = () => {
             onSetBgTheme={(next) => {
               setBgTheme(next);
               setCustomWallpaper(null);
-              showToast(`Switched background theme to ${next.charAt(0).toUpperCase() + next.slice(1)}`);
+              showToast(`Switched animated theme to ${next.charAt(0).toUpperCase() + next.slice(1)}`);
+            }}
+            iosGlass={iosGlass}
+            onToggleIosGlass={() => {
+              setIosGlass((prev) => {
+                const next = !prev;
+                showToast(next ? 'iOS Liquid Glass enabled' : 'iOS Liquid Glass disabled');
+                return next;
+              });
             }}
             customWallpaper={customWallpaper}
+            savedWallpapers={savedWallpapers}
             onSetWallpaper={(wp) => {
               setCustomWallpaper(wp);
-              showToast(wp ? 'Custom wallpaper + iOS Liquid Glass applied!' : 'Restored live animated wave theme');
+              showToast(wp ? 'Wallpaper applied!' : 'Switched back to live animated waves');
+            }}
+            onAddSavedWallpaper={(dataUrl, label) => {
+              const entry: SavedWallpaper = {
+                id: `wp_${Date.now()}`,
+                name: label || `Wallpaper ${savedWallpapers.length + 1}`,
+                value: dataUrl,
+                createdAt: new Date().toISOString(),
+              };
+              setSavedWallpapers((prev) => [entry, ...prev].slice(0, 8));
+              setCustomWallpaper(dataUrl);
+              showToast('Saved to Your Wallpapers and applied!');
+            }}
+            onDeleteSavedWallpaper={(id) => {
+              setSavedWallpapers((prev) => {
+                const target = prev.find((w) => w.id === id);
+                if (target && customWallpaper === target.value) {
+                  setCustomWallpaper(null);
+                }
+                return prev.filter((w) => w.id !== id);
+              });
+              showToast('Removed from Your Wallpapers');
             }}
             onUpdateProfile={handleUpdateProfile}
             onSignOut={handleSignOut}

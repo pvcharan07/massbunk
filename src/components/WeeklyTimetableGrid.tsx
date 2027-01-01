@@ -12,7 +12,7 @@ interface WeeklyTimetableGridProps {
 
 const DAYS: Array<Exclude<Weekday, 'SUN'>> = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
-export const WeeklyTimetableGrid: React.FC<WeeklyTimetableGridProps> = ({
+export const WeeklyTimetableGrid: React.FC<WeeklyTimetableGridProps> = React.memo(({
   timetable,
   todayISO,
   now,
@@ -194,4 +194,4 @@ export const WeeklyTimetableGrid: React.FC<WeeklyTimetableGridProps> = ({
       </div>
     </div>
   );
-};
+});

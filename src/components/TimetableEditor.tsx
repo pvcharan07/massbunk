@@ -1,5 +1,14 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Check, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  CalendarDays,
+  Check,
+  Plus,
+  RotateCcw,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { PERIOD_SLOTS, SUBJECT_CATALOG } from '../data/timetables';
 import { SectionId, SectionTimetable, TimetablePeriod, Weekday } from '../types';
 import { apiResetSectionTimetable, apiSaveSectionTimetable } from '../utils/api';
@@ -161,7 +170,7 @@ export const TimetableEditor: React.FC<TimetableEditorProps> = ({
             className={`btn btn-sm ${selectedDay === d ? 'btn-primary' : ''}`}
             onClick={() => setSelectedDay(d)}
           >
-            {d} ({(draft.days[d] ?? []).length})
+            <CalendarDays size={12} /> {d} ({(draft.days[d] ?? []).length})
           </button>
         ))}
       </div>
@@ -257,7 +266,7 @@ export const TimetableEditor: React.FC<TimetableEditorProps> = ({
             onChange={(e) => setImportText(e.target.value)}
           />
           <button type="button" className="btn btn-primary btn-sm" onClick={handleImportJson}>
-            Apply Imported JSON
+            <Check size={14} /> Apply Imported JSON
           </button>
         </div>
       )}

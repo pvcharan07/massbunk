@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Calendar as CalendarIcon,
+  CalendarCheck,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -303,7 +304,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
               className={`btn btn-sm btn-present ${status === 'present' ? 'active' : ''}`}
               onClick={() => onMarkAttendance(p, selectedDateISO, 'present')}
             >
-              Present
+              <CheckCircle2 size={13} /> Present
             </button>
             <button
               type="button"
@@ -311,7 +312,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
               className={`btn btn-sm btn-absent ${status === 'absent' ? 'active' : ''}`}
               onClick={() => onMarkAttendance(p, selectedDateISO, 'absent')}
             >
-              Absent
+              <XCircle size={13} /> Absent
             </button>
           </div>
         </div>
@@ -375,13 +376,13 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
 
           <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-sm" onClick={() => selectDate(addDaysISO(todayISO, -1))}>
-              Yesterday
+              <ChevronLeft size={13} /> Yesterday
             </button>
             <button type="button" className="btn btn-sm btn-primary" onClick={() => selectDate(todayISO)}>
-              Today
+              <CalendarCheck size={13} /> Today
             </button>
             <button type="button" className="btn btn-sm" onClick={() => selectDate(addDaysISO(todayISO, 1))}>
-              Tomorrow
+              Tomorrow <ChevronRight size={13} />
             </button>
           </div>
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Building2,
   CheckCircle2,
   Download,
   KeyRound,
@@ -7,6 +8,7 @@ import {
   MessageSquare,
   Printer,
   RefreshCw,
+  Save,
   Search,
   Shield,
   Trash2,
@@ -405,20 +407,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {(
                     [
-                      ['all', 'All'],
-                      ['registered', 'Registered'],
-                      ['unregistered', 'Not Registered'],
-                      ['B', 'Sec B'],
-                      ['C', 'Sec C'],
+                      ['all', 'All', <Users size={12} key="u" />],
+                      ['registered', 'Registered', <CheckCircle2 size={12} key="r" />],
+                      ['unregistered', 'Not Registered', <XCircle size={12} key="nr" />],
+                      ['B', 'Sec B', <Building2 size={12} key="b" />],
+                      ['C', 'Sec C', <Building2 size={12} key="c" />],
                     ] as const
-                  ).map(([val, label]) => (
+                  ).map(([val, label, icon]) => (
                     <button
                       key={val}
                       type="button"
                       className={`btn btn-sm ${filter === val ? 'btn-primary' : ''}`}
                       onClick={() => setFilter(val)}
                     >
-                      {label}
+                      {icon} {label}
                     </button>
                   ))}
                 </div>
@@ -585,7 +587,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
                                   required
                                 />
                                 <button type="submit" className="btn btn-sm btn-primary">
-                                  Save Password
+                                  <Save size={13} /> Save Password
                                 </button>
                               </form>
                             </td>

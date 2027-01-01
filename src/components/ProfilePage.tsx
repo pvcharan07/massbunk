@@ -13,10 +13,13 @@ import {
   Lock,
   LogOut,
   Mail,
+  MailCheck,
+  Moon,
   RotateCcw,
   Save,
   ShieldCheck,
   Sparkles,
+  Sun,
   Trash2,
   Upload,
   X,
@@ -28,7 +31,7 @@ import {
   apiVerifyForgotEmail,
 } from '../utils/api';
 import { deriveLastWorkingDayFromEffective } from '../utils/attendance';
-import { BgThemeId } from './MarbleWaterBg';
+import { BgThemeId, SavedWallpaper } from './MarbleWaterBg';
 
 interface ProfilePageProps {
   store: StudentStore;
@@ -37,17 +40,26 @@ interface ProfilePageProps {
   onToggleTheme: () => void;
   bgTheme: BgThemeId;
   onSetBgTheme: (t: BgThemeId) => void;
+  iosGlass: boolean;
+  onToggleIosGlass: () => void;
   customWallpaper: string | null;
+  savedWallpapers: SavedWallpaper[];
   onSetWallpaper: (wp: string | null) => void;
+  onAddSavedWallpaper: (dataUrl: string, label?: string) => void;
+  onDeleteSavedWallpaper: (id: string) => void;
   onUpdateProfile: (patch: Partial<StudentStore['profile']>) => Promise<void> | void;
   onSignOut: () => void;
 }
 
 const ANIMATED_BG_THEMES: Array<{ id: BgThemeId; label: string; swatch: string }> = [
-  { id: 'marble', label: 'Marble Gold Waves', swatch: 'linear-gradient(135deg, #fbbf24, #78350f)' },
-  { id: 'ocean', label: 'Ocean Flow Waves', swatch: 'linear-gradient(135deg, #38bdf8, #0369a1)' },
-  { id: 'forest', label: 'Emerald Forest Waves', swatch: 'linear-gradient(135deg, #34d399, #065f46)' },
-  { id: 'sunset', label: 'Royal Sunset Waves', swatch: 'linear-gradient(135deg, #fb7185, #b45309)' },
+  { id: 'marble', label: 'Marble Gold', swatch: 'linear-gradient(135deg, #fbbf24, #78350f)' },
+  { id: 'ocean', label: 'Ocean Flow', swatch: 'linear-gradient(135deg, #38bdf8, #0369a1)' },
+  { id: 'forest', label: 'Emerald Forest', swatch: 'linear-gradient(135deg, #34d399, #065f46)' },
+  { id: 'sunset', label: 'Royal Sunset', swatch: 'linear-gradient(135deg, #fb7185, #b45309)' },
+  { id: 'aurora', label: 'Midnight Aurora', swatch: 'linear-gradient(135deg, #2dd4bf, #a855f7)' },
+  { id: 'lavender', label: 'Cosmic Lavender', swatch: 'linear-gradient(135deg, #c084fc, #6366f1)' },
+  { id: 'indigo', label: 'Cyber Indigo', swatch: 'linear-gradient(135deg, #818cf8, #0ea5e9)' },
+  { id: 'rose', label: 'Rose Quartz', swatch: 'linear-gradient(135deg, #f472b6, #e11d48)' },
 ];
 
 const IOS_WALLPAPER_PRESETS: Array<{ name: string; value: string }> = [
@@ -80,8 +92,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   onToggleTheme,
   bgTheme,
   onSetBgTheme,
+  iosGlass,
+  onToggleIosGlass,
   customWallpaper,
+  savedWallpapers,
   onSetWallpaper,
+  onAddSavedWallpaper,
+  onDeleteSavedWallpaper,
   onUpdateProfile,
   onSignOut,
 }) => {
@@ -127,7 +144,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           if (!ctx) return;
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
           const compressed = canvas.toDataURL('image/jpeg', 0.8);
-          onSetWallpaper(compressed);
+          const cleanName = file.name.replace(/\.[^.]+$/, '').slice(0, 18) || undefined;
+          onAddSavedWallpaper(compressed, cleanName);
         } catch {
           setWallpaperError('Failed to process image wallpaper.');
         }
@@ -420,7 +438,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     className={`btn ${section === sec ? 'btn-primary' : ''}`}
                     onClick={() => setSection(sec)}
                   >
-                    AI&amp;DS Section {sec}
+                    <Building2 size={14} /> AI&amp;DS Section {sec}
                   </button>
                 ))}
               </div>
@@ -467,7 +485,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
               <button type="button" className="btn" onClick={() => setIsEditing(false)}>
-                Cancel
+                <X size={14} /> Cancel
               </button>
               <button type="submit" className="btn btn-primary">
                 <Save size={15} /> Save Changes
@@ -477,38 +495,47 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         </div>
       )}
 
-      {/* Themes & Custom Wallpaper (iOS Liquid Glass) */}
+      {/* Themes, Your Wallpapers & Optional iOS Liquid Glass */}
       <div className="card">
         <div className="card-header">
           <h3 className="card-title">
-            <ImageIcon size={18} /> Themes &amp; Custom Wallpaper
+            <ImageIcon size={18} /> Themes &amp; Wallpapers
           </h3>
-          <span className={`badge ${customWallpaper ? 'badge-present' : 'badge-primary'}`}>
-            {customWallpaper ? (
-              <>
-                <Sparkles size={12} /> iOS Glass Active
-              </>
-            ) : (
-              `Animated: ${bgTheme.toUpperCase()}`
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <span className="badge badge-primary">
+              {customWallpaper ? 'Custom Wallpaper' : `Theme: ${bgTheme.toUpperCase()}`}
+            </span>
+            {iosGlass && (
+              <span className="badge badge-present">
+                <Sparkles size={12} /> iOS Glass On
+              </span>
             )}
-          </span>
+          </div>
         </div>
 
         <p style={{ margin: '0 0 12px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-          Choose a live animated background theme, switch Dark/Light mode, or upload a custom photo
-          for frosted <strong>iOS Liquid Glass</strong> everywhere. Your choice stays saved until you change it.
+          Pick a refined animated theme or upload a photo to save in <strong>Your Wallpapers</strong>.
+          Toggle <strong>iOS Liquid Glass</strong> separately whenever you want frosted glass cards.
         </p>
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
           <button type="button" className="btn btn-sm" onClick={onToggleTheme}>
-            Mode: {theme === 'dark' ? 'Dark (Switch to Light)' : 'Light (Switch to Dark)'}
+            {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+            <span>{theme === 'dark' ? 'Switch to Light' : 'Switch to Dark'}</span>
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${iosGlass ? 'btn-primary' : ''}`}
+            onClick={onToggleIosGlass}
+          >
+            <Sparkles size={14} /> iOS Liquid Glass: {iosGlass ? 'On' : 'Off'}
           </button>
           <button
             type="button"
             className="btn btn-sm btn-primary"
             onClick={() => fileInputRef.current?.click()}
           >
-            <Upload size={14} /> Upload Custom Wallpaper
+            <Upload size={14} /> Add Wallpaper
           </button>
           {customWallpaper && (
             <button
@@ -516,7 +543,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               className="btn btn-sm btn-absent"
               onClick={() => onSetWallpaper(null)}
             >
-              <Trash2 size={14} /> Back to Animated Waves
+              <RotateCcw size={14} /> Use Animated Theme
             </button>
           )}
         </div>
@@ -537,9 +564,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         />
 
         <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 6 }}>
-          LIVE ANIMATED BACKGROUND THEMES
+          REFINED ANIMATED THEMES
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, marginBottom: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, marginBottom: 14 }}>
           {ANIMATED_BG_THEMES.map((t) => {
             const active = !customWallpaper && bgTheme === t.id;
             return (
@@ -567,7 +594,68 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         </div>
 
         <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 6 }}>
-          iOS LIQUID GLASS GRADIENT WALLPAPERS
+          YOUR WALLPAPERS ({savedWallpapers.length})
+        </div>
+        {savedWallpapers.length === 0 ? (
+          <div className="alert alert-info" style={{ marginBottom: 14, fontSize: 12 }}>
+            <ImageIcon size={15} />
+            <span>No uploaded wallpapers saved yet. Click Add Wallpaper above to save yours here.</span>
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, marginBottom: 14 }}>
+            {savedWallpapers.map((wp) => {
+              const active = customWallpaper === wp.value;
+              return (
+                <div
+                  key={wp.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: 6,
+                    borderRadius: 12,
+                    border: active ? '1.5px solid var(--primary)' : '1px solid var(--border)',
+                    background: 'var(--surface-muted)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${active ? 'btn-primary' : ''}`}
+                    onClick={() => onSetWallpaper(wp.value)}
+                    style={{ flex: 1, justifyContent: 'flex-start', padding: '6px 8px', minWidth: 0 }}
+                  >
+                    <img
+                      src={wp.value}
+                      alt={wp.name}
+                      style={{
+                        width: 22,
+                        height: 22,
+                        borderRadius: 6,
+                        objectFit: 'cover',
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {wp.name}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-absent"
+                    aria-label={`Delete ${wp.name}`}
+                    onClick={() => onDeleteSavedWallpaper(wp.id)}
+                    style={{ padding: '6px 8px', flexShrink: 0 }}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 6 }}>
+          STATIC GRADIENT WALLPAPERS
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
           {IOS_WALLPAPER_PRESETS.map((preset) => {
@@ -603,7 +691,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           <h3 className="card-title">
             <KeyRound size={18} /> Password &amp; Security
           </h3>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button
               type="button"
               className={`btn btn-sm ${pwdMode === 'change' ? 'btn-primary' : ''}`}
@@ -614,7 +702,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 setPwdMsg(null);
               }}
             >
-              Change Pass
+              <KeyRound size={13} /> Change Password
             </button>
             <button
               type="button"
@@ -626,7 +714,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 setPwdMsg(null);
               }}
             >
-              Forgot Pass
+              <MailCheck size={13} /> Forgot Password
             </button>
           </div>
         </div>

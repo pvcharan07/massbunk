@@ -4,17 +4,24 @@ import {
   Award,
   BookOpen,
   Calendar,
+  CalendarCheck,
   CalendarClock,
+  CalendarSearch,
   CheckCircle2,
   Clock,
   Flame,
   History,
+  ListFilter,
   MessageSquare,
+  Minus,
+  Plus,
   RefreshCw,
+  RotateCcw,
   Send,
   ShieldAlert,
   Sparkles,
   TrendingUp,
+  XCircle,
 } from 'lucide-react';
 import { SectionTimetable, StudentStore } from '../types';
 import {
@@ -756,9 +763,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     cursor: 'pointer',
                     padding: 0,
                     textDecoration: 'underline',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
                   }}
                 >
-                  Update date
+                  <Calendar size={12} /> Update date
                 </button>
               </div>
             </>
@@ -933,17 +943,19 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     <button
                       type="button"
                       className="btn btn-sm"
+                      aria-label="Decrease attend count"
                       onClick={() => setSimAttend((v) => Math.max(0, v - 1))}
                     >
-                      -
+                      <Minus size={13} />
                     </button>
                     <strong className="mono">{simAttend}</strong>
                     <button
                       type="button"
                       className="btn btn-sm btn-present"
+                      aria-label="Increase attend count"
                       onClick={() => setSimAttend((v) => v + 1)}
                     >
-                      +
+                      <Plus size={13} />
                     </button>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
@@ -951,17 +963,19 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     <button
                       type="button"
                       className="btn btn-sm"
+                      aria-label="Decrease miss count"
                       onClick={() => setSimMiss((v) => Math.max(0, v - 1))}
                     >
-                      -
+                      <Minus size={13} />
                     </button>
                     <strong className="mono">{simMiss}</strong>
                     <button
                       type="button"
                       className="btn btn-sm btn-absent"
+                      aria-label="Increase miss count"
                       onClick={() => setSimMiss((v) => v + 1)}
                     >
-                      +
+                      <Plus size={13} />
                     </button>
                   </div>
                   {(simAttend > 0 || simMiss > 0) && (
@@ -973,7 +987,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                         setSimMiss(0);
                       }}
                     >
-                      Reset
+                      <RotateCcw size={13} /> Reset
                     </button>
                   )}
                 </div>
@@ -1454,7 +1468,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 className="btn btn-sm"
                 onClick={() => setHistoryDateSearch('')}
               >
-                All Dates
+                <CalendarSearch size={13} /> All Dates
               </button>
             )}
             {(['today', 'all', 'present', 'absent', 'upcoming'] as const).map((f) => (
@@ -1464,15 +1478,27 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 className={`btn btn-sm ${historyFilter === f ? 'btn-primary' : ''}`}
                 onClick={() => setHistoryFilter(f)}
               >
-                {f === 'today'
-                  ? 'Today'
-                  : f === 'all'
-                  ? 'All'
-                  : f === 'present'
-                  ? 'Present'
-                  : f === 'absent'
-                  ? 'Absent'
-                  : 'Upcoming'}
+                {f === 'today' ? (
+                  <>
+                    <CalendarCheck size={13} /> Today
+                  </>
+                ) : f === 'all' ? (
+                  <>
+                    <ListFilter size={13} /> All
+                  </>
+                ) : f === 'present' ? (
+                  <>
+                    <CheckCircle2 size={13} /> Present
+                  </>
+                ) : f === 'absent' ? (
+                  <>
+                    <XCircle size={13} /> Absent
+                  </>
+                ) : (
+                  <>
+                    <Clock size={13} /> Upcoming
+                  </>
+                )}
               </button>
             ))}
           </div>

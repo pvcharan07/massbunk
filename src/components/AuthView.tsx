@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
+  Building2,
   CheckCircle2,
   ChevronDown,
   Info,
@@ -436,7 +437,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                       className={`btn ${section === sec ? 'btn-primary' : ''}`}
                       onClick={() => setSection(sec)}
                     >
-                      AI&amp;DS Section {sec}
+                      <Building2 size={14} /> AI&amp;DS Section {sec}
                     </button>
                   ))}
                 </div>
@@ -472,9 +473,12 @@ export const AuthView: React.FC<AuthViewProps> = ({
                         fontWeight: 700,
                         cursor: 'pointer',
                         padding: 0,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
                       }}
                     >
-                      Forgot Password?
+                      <KeyRound size={12} /> Forgot Password?
                     </button>
                   )}
                 </div>
