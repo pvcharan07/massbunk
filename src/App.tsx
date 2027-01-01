@@ -106,15 +106,65 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-wallpaper', customWallpaper ? 'custom' : 'default');
-    try {
-      if (customWallpaper) {
-        localStorage.setItem('massbunk_custom_wallpaper_v1', customWallpaper);
-      } else {
+    if (!customWallpaper) {
+      document.documentElement.removeAttribute('data-wallpaper-tone');
+      try {
         localStorage.removeItem('massbunk_custom_wallpaper_v1');
+      } catch {
+        // Ignore storage errors
       }
+      return;
+    }
+
+    try {
+      localStorage.setItem('massbunk_custom_wallpaper_v1', customWallpaper);
     } catch {
       // Ignore storage quota errors
     }
+
+    if (
+      customWallpaper.startsWith('linear-gradient') ||
+      customWallpaper.startsWith('radial-gradient')
+    ) {
+      document.documentElement.setAttribute('data-wallpaper-tone', 'dark');
+      return;
+    }
+
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => {
+      if (cancelled) return;
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 16;
+        canvas.height = 16;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, 16, 16);
+        const { data } = ctx.getImageData(0, 0, 16, 16);
+        let lumSum = 0;
+        const pxCount = data.length / 4;
+        for (let i = 0; i < data.length; i += 4) {
+          lumSum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        }
+        const avgLum = lumSum / Math.max(1, pxCount);
+        document.documentElement.setAttribute(
+          'data-wallpaper-tone',
+          avgLum > 152 ? 'light' : 'dark'
+        );
+      } catch {
+        document.documentElement.setAttribute('data-wallpaper-tone', 'dark');
+      }
+    };
+    img.onerror = () => {
+      if (!cancelled) {
+        document.documentElement.setAttribute('data-wallpaper-tone', 'dark');
+      }
+    };
+    img.src = customWallpaper;
+    return () => {
+      cancelled = true;
+    };
   }, [customWallpaper]);
 
   useEffect(() => {
