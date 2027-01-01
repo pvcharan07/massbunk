@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Calendar, CheckCircle2, Home, Moon, Sun, User } from 'lucide-react';
 import { AuthView } from './components/AuthView';
 import { HomeDashboard } from './components/HomeDashboard';
+import { MarbleWaterBg } from './components/MarbleWaterBg';
 import { ProfilePage } from './components/ProfilePage';
 import { SchedulePage } from './components/SchedulePage';
 import { getOfficialTimetable } from './data/timetables';
@@ -225,6 +226,7 @@ export const App: React.FC = () => {
   if (!store) {
     return (
       <>
+        <MarbleWaterBg theme={theme} />
         <div style={{ position: 'fixed', top: 12, right: 12, zIndex: 50 }}>
           {renderThemeButton()}
         </div>
@@ -235,6 +237,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-shell">
+      <MarbleWaterBg theme={theme} />
       <header className="top-bar">
         <div className="top-bar-inner">
           <div className="brand-group">
