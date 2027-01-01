@@ -3,83 +3,19 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { generateAllowedRollNumbers, isValidAllowedRollNumber, isValidEmail, normalizeRollNumber } from './rollValidation.mjs';
+import { db, initDb } from './db.mjs';
+import {
+  generateAllowedRollNumbers,
+  isValidAllowedRollNumber,
+  isValidEmail,
+  normalizeRollNumber,
+} from './rollValidation.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
-const DATA_DIR = path.join(ROOT_DIR, 'data');
 const DIST_DIR = path.join(ROOT_DIR, 'dist');
 const PORT = Number(process.env.PORT || 3001);
-
-fs.mkdirSync(DATA_DIR, { recursive: true });
-const db = new DatabaseSync(path.join(DATA_DIR, 'massbunk.db'));
-
-db.exec(`
-  PRAGMA journal_mode = WAL;
-  PRAGMA foreign_keys = ON;
-
-  CREATE TABLE IF NOT EXISTS students (
-    roll_number TEXT PRIMARY KEY,
-    email TEXT UNIQUE NOT NULL,
-    name TEXT NOT NULL,
-    password_hash TEXT NOT NULL,
-    section TEXT NOT NULL CHECK (section IN ('B', 'C')),
-    target_percentage INTEGER NOT NULL DEFAULT 85,
-    last_working_day TEXT NOT NULL DEFAULT '2027-03-31',
-    created_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS sessions (
-    token TEXT PRIMARY KEY,
-    roll_number TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    expires_at TEXT NOT NULL,
-    FOREIGN KEY (roll_number) REFERENCES students(roll_number) ON DELETE CASCADE
-  );
-
-  CREATE TABLE IF NOT EXISTS attendance (
-    roll_number TEXT NOT NULL,
-    date_iso TEXT NOT NULL,
-    period_id TEXT NOT NULL,
-    status TEXT NOT NULL CHECK (status IN ('present', 'absent')),
-    subject_code TEXT NOT NULL,
-    abbr TEXT NOT NULL,
-    subject_name TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    PRIMARY KEY (roll_number, date_iso, period_id),
-    FOREIGN KEY (roll_number) REFERENCES students(roll_number) ON DELETE CASCADE
-  );
-
-  CREATE TABLE IF NOT EXISTS feedback (
-    id TEXT PRIMARY KEY,
-    roll_number TEXT NOT NULL,
-    message TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    FOREIGN KEY (roll_number) REFERENCES students(roll_number) ON DELETE CASCADE
-  );
-
-  CREATE TABLE IF NOT EXISTS timetables (
-    section TEXT PRIMARY KEY CHECK (section IN ('B', 'C')),
-    data_json TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS day_submissions (
-    roll_number TEXT NOT NULL,
-    date_iso TEXT NOT NULL,
-    submitted_at TEXT NOT NULL,
-    PRIMARY KEY (roll_number, date_iso),
-    FOREIGN KEY (roll_number) REFERENCES students(roll_number) ON DELETE CASCADE
-  );
-
-  CREATE TABLE IF NOT EXISTS admin_sessions (
-    token TEXT PRIMARY KEY,
-    email TEXT NOT NULL,
-    created_at TEXT NOT NULL
-  );
-`);
 
 const ADMIN_EMAIL = (process.env.MASSBUNK_ADMIN_EMAIL || 'pvcharan975@gmail.com').toLowerCase();
 const ADMIN_PASSWORD = process.env.MASSBUNK_ADMIN_PASSWORD || 'pvcharan12345PV';
@@ -107,18 +43,14 @@ function safeCompareStrings(a, b) {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-function getAuthenticatedAdmin(req) {
+async function getAuthenticatedAdmin(req) {
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7).trim();
   if (!token) return null;
-  const row = db.prepare('SELECT email FROM admin_sessions WHERE token = ?').get(token);
+  const row = await db.get('SELECT email FROM admin_sessions WHERE token = ?', token);
   return row ? { email: row.email, token } : null;
 }
-
-// Automatically align legacy default 2026-11-11 to the active timetable semester end (2027-03-31)
-db.prepare("UPDATE students SET last_working_day = '2027-03-31' WHERE last_working_day = '2026-11-11'").run();
-db.prepare('UPDATE students SET target_percentage = 85 WHERE target_percentage = 75').run();
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -135,42 +67,52 @@ function verifyPassword(password, storedHash) {
   return crypto.timingSafeEqual(derived, storedBuf);
 }
 
-function createSession(rollNumber) {
+async function createSession(rollNumber) {
   const token = crypto.randomBytes(32).toString('hex');
   const now = new Date();
   // Persistent session: never expires automatically unless user explicitly signs out
   const neverExpires = '9999-12-31T23:59:59.999Z';
-  db.prepare(
-    'INSERT INTO sessions (token, roll_number, created_at, expires_at) VALUES (?, ?, ?, ?)'
-  ).run(token, rollNumber, now.toISOString(), neverExpires);
+  await db.run(
+    'INSERT INTO sessions (token, roll_number, created_at, expires_at) VALUES (?, ?, ?, ?)',
+    token,
+    rollNumber,
+    now.toISOString(),
+    neverExpires
+  );
   return token;
 }
 
-function getAuthenticatedRoll(req) {
+async function getAuthenticatedRoll(req) {
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7).trim();
   if (!token) return null;
-  const row = db
-    .prepare('SELECT roll_number FROM sessions WHERE token = ?')
-    .get(token);
+  const row = await db.get('SELECT roll_number FROM sessions WHERE token = ?', token);
   if (!row) return null;
   return { rollNumber: row.roll_number, token };
 }
 
-function buildStudentPayload(rollNumber) {
-  const student = db
-    .prepare(
-      'SELECT roll_number, email, name, section, target_percentage, last_working_day, created_at FROM students WHERE roll_number = ?'
-    )
-    .get(rollNumber);
+async function buildStudentPayload(rollNumber) {
+  const student = await db.get(
+    'SELECT roll_number, email, name, section, target_percentage, last_working_day, created_at FROM students WHERE roll_number = ?',
+    rollNumber
+  );
   if (!student) return null;
 
-  const attRows = db
-    .prepare(
-      'SELECT date_iso, period_id, status, subject_code, abbr, subject_name, updated_at FROM attendance WHERE roll_number = ?'
-    )
-    .all(rollNumber);
+  const [attRows, feedbackRows, subRows] = await Promise.all([
+    db.all(
+      'SELECT date_iso, period_id, status, subject_code, abbr, subject_name, updated_at FROM attendance WHERE roll_number = ?',
+      rollNumber
+    ),
+    db.all(
+      'SELECT id, roll_number, message, created_at FROM feedback WHERE roll_number = ? ORDER BY created_at DESC',
+      rollNumber
+    ),
+    db.all(
+      'SELECT date_iso, submitted_at FROM day_submissions WHERE roll_number = ?',
+      rollNumber
+    ),
+  ]);
 
   const attendance = {};
   for (const r of attRows) {
@@ -183,15 +125,6 @@ function buildStudentPayload(rollNumber) {
     };
   }
 
-  const feedbackRows = db
-    .prepare(
-      'SELECT id, roll_number, message, created_at FROM feedback WHERE roll_number = ? ORDER BY created_at DESC'
-    )
-    .all(rollNumber);
-
-  const subRows = db
-    .prepare('SELECT date_iso, submitted_at FROM day_submissions WHERE roll_number = ?')
-    .all(rollNumber);
   const submissions = {};
   for (const s of subRows) {
     submissions[s.date_iso] = s.submitted_at;
@@ -318,13 +251,13 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (pathname === '/api/health' && req.method === 'GET') {
-      return sendJson(res, 200, { ok: true, database: 'sqlite', realtime: 'sse' }, req);
+      return sendJson(res, 200, { ok: true, database: db.mode, realtime: 'sse' }, req);
     }
 
     if (pathname === '/api/events' && req.method === 'GET') {
       const token = url.searchParams.get('token') || '';
       const row = token
-        ? db.prepare('SELECT roll_number FROM sessions WHERE token = ?').get(token)
+        ? await db.get('SELECT roll_number FROM sessions WHERE token = ?', token)
         : null;
       if (!row) {
         return sendJson(res, 401, { error: 'Unauthorized' }, req);
@@ -392,16 +325,12 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { error: 'Please select Section B or C.' });
       }
 
-      const existingRoll = db
-        .prepare('SELECT roll_number FROM students WHERE roll_number = ?')
-        .get(roll);
+      const existingRoll = await db.get('SELECT roll_number FROM students WHERE roll_number = ?', roll);
       if (existingRoll) {
         return sendJson(res, 409, { error: `An account for ${roll} already exists. Please sign in.` });
       }
 
-      const existingEmail = db
-        .prepare('SELECT roll_number FROM students WHERE email = ?')
-        .get(email);
+      const existingEmail = await db.get('SELECT roll_number FROM students WHERE email = ?', email);
       if (existingEmail) {
         return sendJson(res, 409, {
           error: `That email is already registered to roll number ${existingEmail.roll_number}.`,
@@ -409,13 +338,20 @@ const server = http.createServer(async (req, res) => {
       }
 
       const passwordHash = hashPassword(password);
-      db.prepare(
-        'INSERT INTO students (roll_number, email, name, password_hash, section, target_percentage, last_working_day, created_at) VALUES (?, ?, ?, ?, ?, 85, ?, ?)'
-      ).run(roll, email, name, passwordHash, section, '2027-03-31', new Date().toISOString());
+      await db.run(
+        'INSERT INTO students (roll_number, email, name, password_hash, section, target_percentage, last_working_day, created_at) VALUES (?, ?, ?, ?, ?, 85, ?, ?)',
+        roll,
+        email,
+        name,
+        passwordHash,
+        section,
+        '2027-03-31',
+        new Date().toISOString()
+      );
 
-      const token = createSession(roll);
-      const store = buildStudentPayload(roll);
-      return sendJson(res, 201, { token, store });
+      const token = await createSession(roll);
+      const store = await buildStudentPayload(roll);
+      return sendJson(res, 201, { token, store }, req);
     }
 
     if (pathname === '/api/auth/login' && req.method === 'POST') {
@@ -433,9 +369,10 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      const student = db
-        .prepare('SELECT roll_number, email, password_hash FROM students WHERE roll_number = ?')
-        .get(roll);
+      const student = await db.get(
+        'SELECT roll_number, email, password_hash FROM students WHERE roll_number = ?',
+        roll
+      );
       if (!student) {
         return sendJson(res, 404, {
           error: `No account found for ${roll}. Switch to Register to create your account.`,
@@ -448,15 +385,15 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 401, { error: 'Incorrect password.' });
       }
 
-      const token = createSession(roll);
-      const store = buildStudentPayload(roll);
-      return sendJson(res, 200, { token, store });
+      const token = await createSession(roll);
+      const store = await buildStudentPayload(roll);
+      return sendJson(res, 200, { token, store }, req);
     }
 
     if (pathname === '/api/auth/logout' && req.method === 'POST') {
-      const auth = getAuthenticatedRoll(req);
+      const auth = await getAuthenticatedRoll(req);
       if (auth) {
-        db.prepare('DELETE FROM sessions WHERE token = ?').run(auth.token);
+        await db.run('DELETE FROM sessions WHERE token = ?', auth.token);
       }
       return sendJson(res, 200, { ok: true }, req);
     }
@@ -470,7 +407,8 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 401, { error: 'Invalid admin email or password.' }, req);
       }
       const token = crypto.randomBytes(32).toString('hex');
-      db.prepare('INSERT INTO admin_sessions (token, email, created_at) VALUES (?, ?, ?)').run(
+      await db.run(
+        'INSERT INTO admin_sessions (token, email, created_at) VALUES (?, ?, ?)',
         token,
         ADMIN_EMAIL,
         new Date().toISOString()
@@ -479,39 +417,31 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/admin/logout' && req.method === 'POST') {
-      const admin = getAuthenticatedAdmin(req);
+      const admin = await getAuthenticatedAdmin(req);
       if (admin) {
-        db.prepare('DELETE FROM admin_sessions WHERE token = ?').run(admin.token);
+        await db.run('DELETE FROM admin_sessions WHERE token = ?', admin.token);
       }
       return sendJson(res, 200, { ok: true }, req);
     }
 
     if (pathname.startsWith('/api/admin/')) {
-      const admin = getAuthenticatedAdmin(req);
+      const admin = await getAuthenticatedAdmin(req);
       if (!admin) {
         return sendJson(res, 401, { error: 'Admin authorization required.' }, req);
       }
 
       if (pathname === '/api/admin/overview' && req.method === 'GET') {
-        const students = db
-          .prepare(
+        const [students, attRows, subAgg, ttRows, feedbacks] = await Promise.all([
+          db.all(
             'SELECT roll_number, email, name, password_hash, section, target_percentage, last_working_day, created_at FROM students'
-          )
-          .all();
-        const attRows = db
-          .prepare(
+          ),
+          db.all(
             'SELECT roll_number, date_iso, period_id, status, subject_code, abbr, subject_name, updated_at FROM attendance'
-          )
-          .all();
-        const subAgg = db
-          .prepare('SELECT roll_number, COUNT(*) AS submitted_days FROM day_submissions GROUP BY roll_number')
-          .all();
-        const ttRows = db.prepare('SELECT section, data_json FROM timetables').all();
-        const feedbacks = db
-          .prepare(
-            'SELECT id, roll_number, message, created_at FROM feedback ORDER BY created_at DESC'
-          )
-          .all();
+          ),
+          db.all('SELECT roll_number, COUNT(*) AS submitted_days FROM day_submissions GROUP BY roll_number'),
+          db.all('SELECT section, data_json FROM timetables'),
+          db.all('SELECT id, roll_number, message, created_at FROM feedback ORDER BY created_at DESC'),
+        ]);
 
         const studentMap = new Map(students.map((s) => [s.roll_number, s]));
         const subMap = new Map(subAgg.map((s) => [s.roll_number, s.submitted_days]));
@@ -597,9 +527,10 @@ const server = http.createServer(async (req, res) => {
         if (!isValidAllowedRollNumber(roll) || newPassword.length < 4) {
           return sendJson(res, 400, { error: 'Valid roll number and password (min 4 chars) required.' }, req);
         }
-        const exists = db.prepare('SELECT roll_number FROM students WHERE roll_number = ?').get(roll);
+        const exists = await db.get('SELECT roll_number FROM students WHERE roll_number = ?', roll);
         if (!exists) return sendJson(res, 404, { error: 'Student is not registered.' }, req);
-        db.prepare('UPDATE students SET password_hash = ? WHERE roll_number = ?').run(
+        await db.run(
+          'UPDATE students SET password_hash = ? WHERE roll_number = ?',
           hashPassword(newPassword),
           roll
         );
@@ -611,7 +542,7 @@ const server = http.createServer(async (req, res) => {
         if (!isValidAllowedRollNumber(roll)) {
           return sendJson(res, 400, { error: 'Invalid roll number.' }, req);
         }
-        db.prepare('DELETE FROM students WHERE roll_number = ?').run(roll);
+        await db.run('DELETE FROM students WHERE roll_number = ?', roll);
         return sendJson(res, 200, { ok: true, deleted: roll }, req);
       }
 
@@ -620,22 +551,23 @@ const server = http.createServer(async (req, res) => {
 
     // Protected routes below
     if (pathname.startsWith('/api/')) {
-      const auth = getAuthenticatedRoll(req);
+      const auth = await getAuthenticatedRoll(req);
       if (!auth) {
         return sendJson(res, 401, { error: 'Unauthorized. Please sign in.' });
       }
 
       if (pathname === '/api/me' && req.method === 'GET') {
-        const store = buildStudentPayload(auth.rollNumber);
+        const store = await buildStudentPayload(auth.rollNumber);
         if (!store) return sendJson(res, 404, { error: 'Student not found.' });
-        return sendJson(res, 200, { store });
+        return sendJson(res, 200, { store }, req);
       }
 
       if (pathname === '/api/profile' && req.method === 'PATCH') {
         const body = await readBody(req);
-        const current = db
-          .prepare('SELECT name, section, target_percentage, last_working_day FROM students WHERE roll_number = ?')
-          .get(auth.rollNumber);
+        const current = await db.get(
+          'SELECT name, section, target_percentage, last_working_day FROM students WHERE roll_number = ?',
+          auth.rollNumber
+        );
         if (!current) return sendJson(res, 404, { error: 'Student not found.' });
 
         const nextName = body.name ? String(body.name).trim() : current.name;
@@ -648,12 +580,17 @@ const server = http.createServer(async (req, res) => {
           ? String(body.lastWorkingDay).slice(0, 10)
           : current.last_working_day;
 
-        db.prepare(
-          'UPDATE students SET name = ?, section = ?, target_percentage = ?, last_working_day = ? WHERE roll_number = ?'
-        ).run(nextName, nextSection, nextTarget, nextLastDay, auth.rollNumber);
+        await db.run(
+          'UPDATE students SET name = ?, section = ?, target_percentage = ?, last_working_day = ? WHERE roll_number = ?',
+          nextName,
+          nextSection,
+          nextTarget,
+          nextLastDay,
+          auth.rollNumber
+        );
 
         broadcastStudentUpdate(auth.rollNumber);
-        return sendJson(res, 200, { store: buildStudentPayload(auth.rollNumber) }, req);
+        return sendJson(res, 200, { store: await buildStudentPayload(auth.rollNumber) }, req);
       }
 
       if (pathname === '/api/attendance' && req.method === 'PUT') {
@@ -669,9 +606,11 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 400, { error: 'Future dates cannot be edited.' });
         }
 
-        const existingSub = db
-          .prepare('SELECT submitted_at FROM day_submissions WHERE roll_number = ? AND date_iso = ?')
-          .get(auth.rollNumber, dateISO);
+        const existingSub = await db.get(
+          'SELECT submitted_at FROM day_submissions WHERE roll_number = ? AND date_iso = ?',
+          auth.rollNumber,
+          dateISO
+        );
         if (existingSub) {
           return sendJson(res, 403, {
             error:
@@ -682,16 +621,15 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (status === 'present' || status === 'absent') {
-          db.prepare(
+          await db.run(
             `INSERT INTO attendance (roll_number, date_iso, period_id, status, subject_code, abbr, subject_name, updated_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(roll_number, date_iso, period_id) DO UPDATE SET
-               status = excluded.status,
-               subject_code = excluded.subject_code,
-               abbr = excluded.abbr,
-               subject_name = excluded.subject_name,
-               updated_at = excluded.updated_at`
-          ).run(
+               status = EXCLUDED.status,
+               subject_code = EXCLUDED.subject_code,
+               abbr = EXCLUDED.abbr,
+               subject_name = EXCLUDED.subject_name,
+               updated_at = EXCLUDED.updated_at`,
             auth.rollNumber,
             dateISO,
             periodId,
@@ -706,7 +644,7 @@ const server = http.createServer(async (req, res) => {
         }
 
         broadcastStudentUpdate(auth.rollNumber);
-        return sendJson(res, 200, { store: buildStudentPayload(auth.rollNumber) }, req);
+        return sendJson(res, 200, { store: await buildStudentPayload(auth.rollNumber) }, req);
       }
 
       if (pathname === '/api/attendance/submit' && req.method === 'POST') {
@@ -715,24 +653,31 @@ const server = http.createServer(async (req, res) => {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO) || dateISO > toLocalDateISO()) {
           return sendJson(res, 400, { error: 'Invalid dateISO for submission.' });
         }
-        const already = db
-          .prepare('SELECT submitted_at FROM day_submissions WHERE roll_number = ? AND date_iso = ?')
-          .get(auth.rollNumber, dateISO);
+        const already = await db.get(
+          'SELECT submitted_at FROM day_submissions WHERE roll_number = ? AND date_iso = ?',
+          auth.rollNumber,
+          dateISO
+        );
         if (!already) {
-          db.prepare(
-            'INSERT INTO day_submissions (roll_number, date_iso, submitted_at) VALUES (?, ?, ?)'
-          ).run(auth.rollNumber, dateISO, new Date().toISOString());
+          await db.run(
+            'INSERT INTO day_submissions (roll_number, date_iso, submitted_at) VALUES (?, ?, ?)',
+            auth.rollNumber,
+            dateISO,
+            new Date().toISOString()
+          );
         }
         broadcastStudentUpdate(auth.rollNumber);
-        return sendJson(res, 200, { store: buildStudentPayload(auth.rollNumber) }, req);
+        return sendJson(res, 200, { store: await buildStudentPayload(auth.rollNumber) }, req);
       }
 
       if (pathname === '/api/attendance/undo-submit' && req.method === 'POST') {
         const body = await readBody(req);
         const dateISO = String(body.dateISO || '').slice(0, 10);
-        const existing = db
-          .prepare('SELECT submitted_at FROM day_submissions WHERE roll_number = ? AND date_iso = ?')
-          .get(auth.rollNumber, dateISO);
+        const existing = await db.get(
+          'SELECT submitted_at FROM day_submissions WHERE roll_number = ? AND date_iso = ?',
+          auth.rollNumber,
+          dateISO
+        );
         if (!existing) {
           return sendJson(res, 404, { error: 'No submission found for this date.' });
         }
@@ -741,12 +686,13 @@ const server = http.createServer(async (req, res) => {
             error: 'Next day has started — submitted attendance is permanently locked.',
           });
         }
-        db.prepare('DELETE FROM day_submissions WHERE roll_number = ? AND date_iso = ?').run(
+        await db.run(
+          'DELETE FROM day_submissions WHERE roll_number = ? AND date_iso = ?',
           auth.rollNumber,
           dateISO
         );
         broadcastStudentUpdate(auth.rollNumber);
-        return sendJson(res, 200, { store: buildStudentPayload(auth.rollNumber) }, req);
+        return sendJson(res, 200, { store: await buildStudentPayload(auth.rollNumber) }, req);
       }
 
       if (pathname === '/api/feedback' && req.method === 'POST') {
@@ -754,11 +700,15 @@ const server = http.createServer(async (req, res) => {
         const msg = String(body.message || '').trim().slice(0, 500);
         if (!msg) return sendJson(res, 400, { error: 'Feedback message cannot be empty.' });
         const id = `fb_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
-        db.prepare(
-          'INSERT INTO feedback (id, roll_number, message, created_at) VALUES (?, ?, ?, ?)'
-        ).run(id, auth.rollNumber, msg, new Date().toISOString());
+        await db.run(
+          'INSERT INTO feedback (id, roll_number, message, created_at) VALUES (?, ?, ?, ?)',
+          id,
+          auth.rollNumber,
+          msg,
+          new Date().toISOString()
+        );
         broadcastStudentUpdate(auth.rollNumber);
-        return sendJson(res, 201, { store: buildStudentPayload(auth.rollNumber) }, req);
+        return sendJson(res, 201, { store: await buildStudentPayload(auth.rollNumber) }, req);
       }
 
       if (pathname.startsWith('/api/timetables/')) {
@@ -767,7 +717,7 @@ const server = http.createServer(async (req, res) => {
         if (!sec) return sendJson(res, 400, { error: 'Invalid section.' });
 
         if (parts.length === 3 && req.method === 'GET') {
-          const row = db.prepare('SELECT data_json FROM timetables WHERE section = ?').get(sec);
+          const row = await db.get('SELECT data_json FROM timetables WHERE section = ?', sec);
           return sendJson(res, 200, { timetable: row ? JSON.parse(row.data_json) : null });
         }
 
@@ -777,17 +727,20 @@ const server = http.createServer(async (req, res) => {
             return sendJson(res, 400, { error: 'Invalid timetable payload.' });
           }
           const tt = { ...body.timetable, section: sec, lastUpdatedAt: new Date().toISOString() };
-          db.prepare(
+          await db.run(
             `INSERT INTO timetables (section, data_json, updated_at)
              VALUES (?, ?, ?)
-             ON CONFLICT(section) DO UPDATE SET data_json = excluded.data_json, updated_at = excluded.updated_at`
-          ).run(sec, JSON.stringify(tt), new Date().toISOString());
+             ON CONFLICT(section) DO UPDATE SET data_json = EXCLUDED.data_json, updated_at = EXCLUDED.updated_at`,
+            sec,
+            JSON.stringify(tt),
+            new Date().toISOString()
+          );
           broadcastTimetableUpdate(sec);
           return sendJson(res, 200, { timetable: tt }, req);
         }
 
         if (parts.length === 4 && parts[3] === 'reset' && req.method === 'POST') {
-          db.prepare('DELETE FROM timetables WHERE section = ?').run(sec);
+          await db.run('DELETE FROM timetables WHERE section = ?', sec);
           broadcastTimetableUpdate(sec);
           return sendJson(res, 200, { reset: true }, req);
         }
@@ -832,6 +785,13 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => {
-  console.log(`MassBunk API server listening on http://localhost:${PORT}`);
-});
+initDb()
+  .then(() => {
+    server.listen(PORT, () => {
+      console.log(`MassBunk API server listening on http://localhost:${PORT} (DB: ${db.mode})`);
+    });
+  })
+  .catch((err) => {
+    console.error('Failed to initialize MassBunk database:', err);
+    process.exit(1);
+  });

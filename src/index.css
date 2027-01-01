@@ -384,7 +384,8 @@ h1, h2, h3 {
 .top-bar-inner {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 12px 16px;
+  padding: 10px 16px;
+  min-height: 58px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -395,6 +396,63 @@ h1, h2, h3 {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.brand-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.brand-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.brand-name {
+  font-weight: 800;
+  font-size: 16px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.brand-credit {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--emerald);
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.85);
+  flex-shrink: 0;
+}
+
+.top-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.top-roll-badge {
+  font-size: 11px;
+  padding: 5px 10px;
+}
+
+.theme-toggle-btn {
+  min-height: 36px;
+  border-radius: 12px;
 }
 
 .brand-logo {
@@ -503,14 +561,42 @@ h1, h2, h3 {
     grid-template-columns: 1fr;
   }
   .top-bar-inner {
-    padding: 10px 12px;
+    padding: 8px 12px;
+    min-height: 54px;
+    gap: 8px;
+  }
+  .brand-group {
     gap: 8px;
   }
   .brand-logo {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    flex-shrink: 0;
+  }
+  .brand-name {
+    font-size: 15px;
+  }
+  .brand-credit {
+    font-size: 9.5px;
+  }
+  .top-bar-actions {
+    gap: 6px;
+  }
+  .top-roll-badge {
+    font-size: 10.5px;
+    padding: 4px 8px;
+  }
+  .theme-toggle-btn {
     width: 34px;
+    min-height: 34px;
     height: 34px;
-    border-radius: 11px;
-    font-size: 13px;
+    padding: 0;
+    border-radius: 10px;
+  }
+  .theme-btn-text {
+    display: none;
   }
   .container {
     padding: 12px;
@@ -759,6 +845,146 @@ h1, h2, h3 {
   outline: none;
   border-color: var(--primary-electric);
   box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.22), inset 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+/* Roll Number Dropdown with Down-Arrow Button */
+.roll-dropdown-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.auth-card {
+  overflow: visible;
+  contain: layout;
+}
+
+.roll-dropdown-input {
+  padding-right: 46px;
+}
+
+.roll-dropdown-toggle {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid rgba(250, 204, 21, 0.28);
+  background: rgba(250, 204, 21, 0.12);
+  color: var(--primary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.roll-dropdown-toggle:hover {
+  background: rgba(250, 204, 21, 0.22);
+  border-color: rgba(250, 204, 21, 0.55);
+}
+
+.roll-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  z-index: 45;
+  border-radius: 14px;
+  border: 1px solid rgba(250, 204, 21, 0.34);
+  background: rgba(12, 16, 28, 0.96);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.roll-dropdown-header {
+  position: sticky;
+  top: -6px;
+  z-index: 2;
+  background: rgba(14, 18, 32, 0.98);
+  padding: 6px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.roll-dropdown-showall {
+  background: none;
+  border: none;
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.roll-dropdown-item {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.roll-dropdown-item:hover {
+  background: rgba(250, 204, 21, 0.14);
+}
+
+.roll-dropdown-item.selected {
+  background: rgba(250, 204, 21, 0.22);
+  border-color: rgba(250, 204, 21, 0.45);
+  color: #fef08a;
+}
+
+.roll-dropdown-tag {
+  font-family: 'Inter', sans-serif;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+:root[data-theme='light'] .roll-dropdown-toggle {
+  border-color: rgba(180, 83, 9, 0.3);
+  background: rgba(217, 119, 6, 0.12);
+  color: #92400e;
+}
+
+:root[data-theme='light'] .roll-dropdown-menu {
+  background: rgba(255, 252, 247, 0.98);
+  border-color: rgba(120, 74, 42, 0.28);
+  box-shadow: 0 16px 36px rgba(82, 52, 30, 0.22);
+}
+
+:root[data-theme='light'] .roll-dropdown-header {
+  background: rgba(255, 252, 247, 0.98);
+  border-bottom-color: rgba(120, 74, 42, 0.15);
+}
+
+:root[data-theme='light'] .roll-dropdown-item.selected {
+  background: rgba(217, 119, 6, 0.18);
+  border-color: rgba(180, 83, 9, 0.4);
+  color: #78350f;
 }
 
 /* Floating Marble Bottom Dock */

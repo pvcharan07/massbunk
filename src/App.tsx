@@ -220,12 +220,13 @@ export const App: React.FC = () => {
   const renderThemeButton = () => (
     <button
       type="button"
-      className="btn btn-sm"
+      className="btn btn-sm theme-toggle-btn"
       onClick={toggleTheme}
       aria-label="Toggle Dark or Light mode"
+      title={theme === 'dark' ? 'Switch to Light mode' : 'Switch to Dark mode'}
     >
-      {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-      <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+      {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+      <span className="theme-btn-text">{theme === 'dark' ? 'Light' : 'Dark'}</span>
     </button>
   );
 
@@ -266,25 +267,27 @@ export const App: React.FC = () => {
         <div className="top-bar-inner">
           <div className="brand-group">
             <div className="brand-logo">MB</div>
-            <div>
-              <div style={{ fontWeight: 800, fontSize: 15, lineHeight: 1.1 }}>MassBunk</div>
-              <div style={{ fontSize: 10.5, color: 'var(--text-muted)', lineHeight: 1.2 }}>
+            <div className="brand-meta">
+              <div className="brand-title-row">
+                <span className="brand-name">MassBunk</span>
+                {realtimeLive && (
+                  <span
+                    className="live-dot"
+                    title="Connected in real time across devices"
+                    aria-label="Live sync active"
+                  />
+                )}
+              </div>
+              <div className="brand-credit">
                 Created by Venkata Charan (24HM1A30A5)
               </div>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            {realtimeLive && (
-              <span
-                className="badge badge-present"
-                title="Connected in real time across devices"
-                style={{ fontSize: 10 }}
-              >
-                Live
-              </span>
-            )}
-            <span className="badge badge-neutral mono">{store.profile.rollNumber}</span>
+          <div className="top-bar-actions">
+            <span className="badge badge-neutral mono top-roll-badge">
+              {store.profile.rollNumber}
+            </span>
             {renderThemeButton()}
           </div>
         </div>

@@ -1,5 +1,14 @@
-import React, { useState } from 'react';
-import { AlertCircle, CheckCircle2, Lock, LogIn, Shield, UserPlus } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronDown,
+  Info,
+  Lock,
+  LogIn,
+  Shield,
+  UserPlus,
+} from 'lucide-react';
 import { SectionId, StudentStore } from '../types';
 import { apiAdminLogin, apiLogin, apiRegister, getLastLoginHints } from '../utils/api';
 import {
@@ -28,16 +37,56 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const [honeypot, setHoneypot] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [rollDropdownOpen, setRollDropdownOpen] = useState(false);
+  const [rollFilterActive, setRollFilterActive] = useState(false);
+  const rollPickerRef = useRef<HTMLDivElement>(null);
 
   const normalizedRoll = normalizeRollNumber(rollNumber);
   const rollValid = normalizedRoll.length > 0 && isValidAllowedRollNumber(normalizedRoll);
 
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (rollPickerRef.current && !rollPickerRef.current.contains(e.target as Node)) {
+        setRollDropdownOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setRollDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  const visibleRolls = useMemo(() => {
+    if (!rollFilterActive || !normalizedRoll) return ALLOWED_ROLL_NUMBERS;
+    const matches = ALLOWED_ROLL_NUMBERS.filter((r) => r.includes(normalizedRoll));
+    return matches.length > 0 ? matches : ALLOWED_ROLL_NUMBERS;
+  }, [rollFilterActive, normalizedRoll]);
+
   const handleRollChange = (val: string) => {
     const upper = val.toUpperCase();
     setRollNumber(upper);
+    setRollFilterActive(true);
+    setRollDropdownOpen(true);
     setError(null);
     if (isValidAllowedRollNumber(upper) && mode === 'register') {
       setSection(suggestSectionForRoll(upper));
+    }
+  };
+
+  const handlePickRoll = (roll: string) => {
+    setRollNumber(roll);
+    setRollFilterActive(false);
+    setRollDropdownOpen(false);
+    setError(null);
+    if (mode === 'register') {
+      setSection(suggestSectionForRoll(roll));
     }
   };
 
@@ -136,7 +185,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
           </div>
         </div>
 
-        <div className="card">
+        <div className="card auth-card">
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, marginBottom: 18 }}>
             <button
               type="button"
@@ -174,22 +223,85 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {mode !== 'admin' && (
-              <div className="field">
+              <div className="alert alert-info" style={{ padding: '10px 12px', fontSize: 12.5, alignItems: 'center' }}>
+                <Info size={15} style={{ flexShrink: 0 }} />
+                <span>
+                  <strong>Note:</strong> Please kindly login with your roll number &amp; email only.
+                </span>
+              </div>
+            )}
+
+            {mode !== 'admin' && (
+              <div className="field" ref={rollPickerRef}>
                 <label htmlFor="roll-input">Roll Number (Allowed AI &amp; DS Batch Only)</label>
-                <input
-                  id="roll-input"
-                  list="allowed-rolls"
-                  className="input mono"
-                  placeholder="e.g. 24HM1A3001 or 24HM1A30A5"
-                  value={rollNumber}
-                  onChange={(e) => handleRollChange(e.target.value)}
-                  required
-                />
-                <datalist id="allowed-rolls">
-                  {ALLOWED_ROLL_NUMBERS.map((r) => (
-                    <option key={r} value={r} />
-                  ))}
-                </datalist>
+                <div className="roll-dropdown-wrap">
+                  <input
+                    id="roll-input"
+                    className="input mono roll-dropdown-input"
+                    placeholder="Select or type roll no. (e.g. 24HM1A30A5)"
+                    value={rollNumber}
+                    autoComplete="off"
+                    onChange={(e) => handleRollChange(e.target.value)}
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="roll-dropdown-toggle"
+                    aria-label="Show roll numbers list"
+                    aria-expanded={rollDropdownOpen}
+                    onClick={() => {
+                      setRollFilterActive(false);
+                      setRollDropdownOpen((prev) => !prev);
+                    }}
+                  >
+                    <ChevronDown
+                      size={17}
+                      style={{
+                        transform: rollDropdownOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                        transition: 'transform 0.18s ease',
+                      }}
+                    />
+                  </button>
+
+                  {rollDropdownOpen && (
+                    <div className="roll-dropdown-menu" role="listbox" aria-label="Allowed Roll Numbers">
+                      <div className="roll-dropdown-header">
+                        <span>
+                          {rollFilterActive && visibleRolls.length < ALLOWED_ROLL_NUMBERS.length
+                            ? `${visibleRolls.length} matching roll numbers`
+                            : `All ${ALLOWED_ROLL_NUMBERS.length} Allowed Roll Numbers`}
+                        </span>
+                        {rollFilterActive && visibleRolls.length < ALLOWED_ROLL_NUMBERS.length && (
+                          <button
+                            type="button"
+                            className="roll-dropdown-showall"
+                            onClick={() => setRollFilterActive(false)}
+                          >
+                            Show all
+                          </button>
+                        )}
+                      </div>
+                      {visibleRolls.map((r) => {
+                        const selected = r === normalizedRoll;
+                        return (
+                          <button
+                            key={r}
+                            type="button"
+                            role="option"
+                            aria-selected={selected}
+                            className={`roll-dropdown-item mono ${selected ? 'selected' : ''}`}
+                            onClick={() => handlePickRoll(r)}
+                          >
+                            <span>{r}</span>
+                            <span className="roll-dropdown-tag">
+                              {r.startsWith('25HM5A') ? 'Lateral' : 'Regular'}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
                 <div style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
                   {rollNumber.length === 0 ? (
                     <span style={{ color: 'var(--text-muted)' }}>
