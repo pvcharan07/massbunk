@@ -1,14 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Moon, Sun } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthView } from './components/AuthView';
-import { BottomDock } from './components/BottomDock';
+import { BottomDock, BottomDockHandle } from './components/BottomDock';
 import { HomeDashboard } from './components/HomeDashboard';
 import { BgThemeId, MarbleWaterBg, SavedWallpaper } from './components/MarbleWaterBg';
 import { MassBunkLogo } from './components/MassBunkLogo';
 import { ProfilePage } from './components/ProfilePage';
 import { SchedulePage } from './components/SchedulePage';
-import { PagerTab, TabPager } from './components/TabPager';
+import { PagerTab, TabPager, TabPagerHandle } from './components/TabPager';
 import { getOfficialTimetable } from './data/timetables';
 import { AttendanceStatus, SectionTimetable, StudentStore, TimetablePeriod } from './types';
 import {
@@ -49,8 +49,8 @@ export const App: React.FC = () => {
     Boolean(getAuthToken() && !getCachedMe())
   );
   const [tab, setTab] = useState<PagerTab>('home');
-  const [pageLiveProgress, setPageLiveProgress] = useState<number | null>(null);
-  const [dockScrubProgress, setDockScrubProgress] = useState<number | null>(null);
+  const tabPagerRef = useRef<TabPagerHandle | null>(null);
+  const bottomDockRef = useRef<BottomDockHandle | null>(null);
   const [timetable, setTimetable] = useState<SectionTimetable>(() => {
     const cached = getAuthToken() ? getCachedMe() : null;
     const sec = cached?.profile.section ?? 'B';
@@ -531,14 +531,28 @@ export const App: React.FC = () => {
     );
   }
 
-  const selectNavTab = (nextTab: PagerTab) => {
-    if (nextTab === tab) {
-      const pane = document.querySelector(`[data-tab-pane="${nextTab}"]`);
-      pane?.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-    setTab(nextTab);
-  };
+  const selectNavTab = useCallback(
+    (nextTab: PagerTab) => {
+      if (nextTab === tab) {
+        const pane = document.querySelector(`[data-tab-pane="${nextTab}"]`);
+        pane?.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      setTab(nextTab);
+    },
+    [tab]
+  );
+
+  const handlePageLiveProgress = useCallback((progress: number | null) => {
+    bottomDockRef.current?.setLiveProgress(progress);
+  }, []);
+
+  const handleDockScrubProgress = useCallback((progress: number | null) => {
+    tabPagerRef.current?.setExternalProgress(progress);
+  }, []);
+
+  const handleGoToSchedule = useCallback(() => setTab('schedule'), []);
+  const handleGoToProfile = useCallback(() => setTab('profile'), []);
 
   return (
     <div className="app-shell app-shell-pager">
@@ -583,18 +597,18 @@ export const App: React.FC = () => {
       )}
 
       <TabPager
+        ref={tabPagerRef}
         activeTab={tab}
         onChangeTab={setTab}
-        scrubProgress={dockScrubProgress}
-        onLiveProgress={setPageLiveProgress}
+        onLiveProgress={handlePageLiveProgress}
         homeNode={
           <HomeDashboard
             store={store}
             timetable={timetable}
             onSendFeedback={handleSendFeedback}
             onMarkMessagesRead={handleMarkMessagesRead}
-            onGoToSchedule={() => setTab('schedule')}
-            onGoToProfile={() => setTab('profile')}
+            onGoToSchedule={handleGoToSchedule}
+            onGoToProfile={handleGoToProfile}
           />
         }
         scheduleNode={
@@ -674,10 +688,10 @@ export const App: React.FC = () => {
       />
 
       <BottomDock
+        ref={bottomDockRef}
         activeTab={tab}
-        pageLiveProgress={pageLiveProgress}
         onSelectTab={selectNavTab}
-        onScrubProgress={setDockScrubProgress}
+        onScrubProgress={handleDockScrubProgress}
       />
     </div>
   );

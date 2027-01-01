@@ -60,7 +60,7 @@ interface SchedulePageProps {
   onUpdateTimetable: (updated: SectionTimetable) => void;
 }
 
-export const SchedulePage: React.FC<SchedulePageProps> = ({
+export const SchedulePage: React.FC<SchedulePageProps> = React.memo(({
   store,
   timetable,
   onMarkAttendance,
@@ -701,4 +701,4 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
       <span style={{ display: 'none' }}>{attendanceKey(selectedDateISO, 'check')}</span>
     </div>
   );
-};
+});

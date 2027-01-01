@@ -88,7 +88,7 @@ const IOS_WALLPAPER_PRESETS: Array<{ name: string; value: string }> = [
   },
 ];
 
-export const ProfilePage: React.FC<ProfilePageProps> = ({
+export const ProfilePage: React.FC<ProfilePageProps> = React.memo(({
   store,
   timetable,
   theme,
@@ -912,19 +912,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="student-signout-confirm-title"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 80,
-            background: 'rgba(5, 8, 18, 0.58)',
-            backdropFilter: 'blur(8px)',
-            WebkitBackdropFilter: 'blur(8px)',
-            display: 'grid',
-            placeItems: 'center',
-            padding: 16,
-          }}
+          className="modal-backdrop"
         >
-          <div className="card" style={{ maxWidth: 380, width: '100%' }}>
+          <div className="card modal-card" style={{ maxWidth: 380, width: '100%' }}>
             <h3 id="student-signout-confirm-title" style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 800 }}>
               Sign Out?
             </h3>
@@ -955,4 +945,4 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       )}
     </div>
   );
-};
+});

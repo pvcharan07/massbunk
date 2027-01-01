@@ -953,19 +953,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
           role="dialog"
           aria-modal="true"
           aria-labelledby="admin-signout-confirm-title"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 80,
-            background: 'rgba(5, 8, 18, 0.58)',
-            backdropFilter: 'blur(8px)',
-            WebkitBackdropFilter: 'blur(8px)',
-            display: 'grid',
-            placeItems: 'center',
-            padding: 16,
-          }}
+          className="modal-backdrop"
         >
-          <div className="card" style={{ maxWidth: 380, width: '100%' }}>
+          <div className="card modal-card" style={{ maxWidth: 380, width: '100%' }}>
             <h3 id="admin-signout-confirm-title" style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 800 }}>
               Sign Out?
             </h3>

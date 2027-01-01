@@ -56,7 +56,7 @@ interface HomeDashboardProps {
   onGoToProfile: () => void;
 }
 
-export const HomeDashboard: React.FC<HomeDashboardProps> = ({
+export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
   store,
   timetable,
   onSendFeedback,
@@ -1810,4 +1810,4 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       </div>
     </div>
   );
-};
+});
