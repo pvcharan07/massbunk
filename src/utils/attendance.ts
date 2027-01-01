@@ -919,7 +919,7 @@ export function calculateSafeBunksBySubject(
   return matrix.map((subj) => {
     const futureScheduled = futureMap.get(subj.subjectCode) ?? 0;
 
-    if (!hasFutureWindow || (subj.totalPeriods === 0 && futureScheduled === 0)) {
+    if (!hasFutureWindow || subj.totalPeriods === 0) {
       return {
         subjectCode: subj.subjectCode,
         abbr: subj.abbr,
@@ -931,7 +931,7 @@ export function calculateSafeBunksBySubject(
         neededToRecover: 0,
         note: !hasFutureWindow
           ? 'Last working day has passed — update it in Profile to project future periods.'
-          : 'No periods recorded or scheduled yet.',
+          : 'No attendance recorded for this subject yet — mark classes on Schedule first.',
       };
     }
 
@@ -1040,12 +1040,13 @@ export function generate18WeekHeatmap(
   return weeks;
 }
 
-export function generateAuraInsights(
+export function generateMassBunkAiInsights(
   overall: OverallStats,
   subjectStats: SubjectStats[],
-  targetPercentage: number
+  targetPercentage: number,
+  userRecordedCount?: number
 ): string[] {
-  if (!overall.hasData) {
+  if (!overall.hasData || userRecordedCount === 0) {
     return ['Attendance insights will appear once your first classes are recorded.'];
   }
 

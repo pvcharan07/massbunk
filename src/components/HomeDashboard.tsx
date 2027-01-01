@@ -39,7 +39,7 @@ import {
   formatDisplayDate,
   formatShortDate,
   generate18WeekHeatmap,
-  generateAuraInsights,
+  generateMassBunkAiInsights,
   getEffectivePeriodStatus,
   getPeriodLiveState,
   getScheduledPeriodsForDate,
@@ -199,8 +199,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   );
 
   const insights = useMemo(
-    () => generateAuraInsights(overall, subjectMatrix, profile.targetPercentage),
-    [overall, subjectMatrix, profile.targetPercentage]
+    () =>
+      generateMassBunkAiInsights(
+        overall,
+        subjectMatrix,
+        profile.targetPercentage,
+        completedSem.recordedTotal
+      ),
+    [overall, subjectMatrix, profile.targetPercentage, completedSem.recordedTotal]
   );
 
   const heatmap = useMemo(() => {
@@ -826,10 +832,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             </h3>
             <span className="badge badge-neutral mono">Target: {profile.targetPercentage}%</span>
           </div>
-          {completedSem.completedPeriods === 0 ? (
+          {completedSem.recordedTotal === 0 ? (
             <div className="alert alert-info">
               <Clock size={16} />
-              <span>Projections will appear once classes are completed.</span>
+              <span>Projections will appear once your first classes are marked on Schedule.</span>
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -1027,7 +1033,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                         fontWeight: 700,
                         whiteSpace: 'nowrap',
                         color:
-                          sb.neededToRecover > 0
+                          sb.safeToMiss === null
+                            ? 'var(--text-muted)'
+                            : sb.neededToRecover > 0
                             ? 'var(--rose)'
                             : sb.safeToMiss === 0
                             ? 'var(--amber)'
@@ -1304,12 +1312,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         )}
       </div>
 
-      {/* Aura AI Insights + 18-Week Heatmap */}
+      {/* MassBunk AI Insights + 18-Week Heatmap */}
       <div className="grid-2">
         <div className="card">
           <div className="card-header">
             <h3 className="card-title">
-              <Award size={18} color="var(--primary)" /> Aura AI Insights
+              <Award size={18} color="var(--primary)" /> MassBunk AI Insights
             </h3>
           </div>
           <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
@@ -1334,7 +1342,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               <RefreshCw size={13} /> Refresh
             </button>
           </div>
-          {!overall.hasData ? (
+          {!overall.hasData || completedSem.recordedTotal === 0 ? (
             <div className="alert alert-info">
               <span>No attendance records yet. Mark classes on Schedule to populate your 18-week heatmap.</span>
             </div>

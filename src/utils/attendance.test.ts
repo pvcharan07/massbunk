@@ -139,9 +139,32 @@ describe('Timetables & attendance math', () => {
     const matrix = calculateSubjectMatrix(ttB, {}, 75);
     expect(matrix.every((m) => m.percentage === null)).toBe(true);
 
-    const safe = calculateSafeBunksBySubject(ttB, {}, 75, '2026-12-31', '2027-01-31');
+    // Unrecorded subjects return null ("—") instead of assuming 100% future attendance
+    const unrecordedSafe = calculateSafeBunksBySubject(ttB, {}, 75, '2026-12-31', '2027-01-31');
+    const bdaEmpty = unrecordedSafe.find((s) => s.abbr === 'BDA');
+    expect(bdaEmpty?.futureScheduled).toBeGreaterThan(0);
+    expect(bdaEmpty?.safeToMiss).toBeNull();
+
+    // Once real attendance is recorded for BDA, safeToMiss computes from recorded + future
+    const bdaPeriod = ttB.days.FRI.find((p) => p.abbr === 'BDA')!;
+    const safe = calculateSafeBunksBySubject(
+      ttB,
+      {
+        [`2026-12-25::${bdaPeriod.id}`]: {
+          status: 'present',
+          updatedAt: '2026-12-25T15:00:00Z',
+          subjectCode: bdaPeriod.subjectCode,
+          abbr: bdaPeriod.abbr,
+          subjectName: bdaPeriod.subjectName,
+        },
+      },
+      75,
+      '2026-12-31',
+      '2027-01-31'
+    );
     const bda = safe.find((s) => s.abbr === 'BDA');
-    expect(bda?.futureScheduled).toBeGreaterThan(0);
+    expect(bda?.recordedPresent).toBe(1);
+    expect(bda?.recordedTotal).toBe(1);
     expect(bda?.safeToMiss).toBeGreaterThan(0);
   });
 
