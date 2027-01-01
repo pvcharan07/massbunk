@@ -1,10 +1,15 @@
 import React, { useState } from 'react';
 import {
+  Building2,
+  CalendarRange,
   CheckCircle2,
-  Database,
+  ChevronDown,
+  ChevronUp,
   LogOut,
+  Mail,
+  RotateCcw,
   Save,
-  Shield,
+  ShieldCheck,
   Sliders,
   User,
 } from 'lucide-react';
@@ -30,6 +35,14 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [lastWorkingDay, setLastWorkingDay] = useState(profile.lastWorkingDay);
   const [section, setSection] = useState<SectionId>(profile.section);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [showSystemDetails, setShowSystemDetails] = useState(false);
+
+  const initials = profile.name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('') || 'MB';
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,46 +53,133 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       lastWorkingDay: lastWorkingDay || deriveLastWorkingDayFromEffective(timetable.effectiveFrom),
       section,
     });
-    setSavedMsg('Profile & attendance settings saved to database.');
+    setSavedMsg('Profile settings saved.');
     setTimeout(() => setSavedMsg(null), 3000);
   };
 
   return (
     <div className="container">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-        <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>Student Profile &amp; Settings</h2>
-        <button type="button" className="btn btn-absent" onClick={onSignOut}>
-          <LogOut size={15} /> Sign Out
-        </button>
+      {/* Modern Hero Identity Card */}
+      <div className="card hero-glass">
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 14,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+            <div
+              className="brand-logo"
+              style={{
+                width: 58,
+                height: 58,
+                borderRadius: 18,
+                fontSize: 20,
+                flexShrink: 0,
+              }}
+            >
+              {initials}
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, lineHeight: 1.2 }}>
+                {profile.name}
+              </h2>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  flexWrap: 'wrap',
+                  marginTop: 4,
+                  fontSize: 12,
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <span className="badge badge-primary mono">{profile.rollNumber}</span>
+                <span className="badge badge-neutral">AI&amp;DS · Sec {profile.section}</span>
+              </div>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  marginTop: 6,
+                  fontSize: 12,
+                  color: 'var(--text-muted)',
+                  wordBreak: 'break-all',
+                }}
+              >
+                <Mail size={12} style={{ flexShrink: 0 }} />
+                <span>{profile.email}</span>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" className="btn btn-absent btn-sm" onClick={onSignOut}>
+            <LogOut size={14} /> Sign Out
+          </button>
+        </div>
+
+        {/* Clean 3-pill summary bar */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+            gap: 8,
+            marginTop: 14,
+            paddingTop: 12,
+            borderTop: '1px solid var(--border)',
+          }}
+        >
+          <div style={{ textAlign: 'center' }}>
+            <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)' }}>TARGET</div>
+            <div className="mono" style={{ fontSize: 15, fontWeight: 800, color: 'var(--primary)' }}>
+              {profile.targetPercentage}%
+            </div>
+          </div>
+          <div style={{ textAlign: 'center' }}>
+            <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)' }}>DETENTION</div>
+            <div className="mono" style={{ fontSize: 15, fontWeight: 800, color: 'var(--rose)' }}>
+              &lt;75%
+            </div>
+          </div>
+          <div style={{ textAlign: 'center' }}>
+            <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)' }}>ROOM</div>
+            <div className="mono" style={{ fontSize: 15, fontWeight: 800 }}>
+              {timetable.roomNo}
+            </div>
+          </div>
+        </div>
       </div>
 
+      {/* Main Settings + Timetable Info */}
       <div className="grid-2" style={{ alignItems: 'start' }}>
         <div className="card">
           <div className="card-header">
             <h3 className="card-title">
-              <User size={18} color="var(--primary)" /> Account Details
+              <Sliders size={18} /> Preferences &amp; Section
             </h3>
-            <span className="badge badge-primary mono">{profile.rollNumber}</span>
           </div>
 
           <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="field">
-              <label htmlFor="profile-name">Student Name</label>
-              <input
-                id="profile-name"
-                className="input"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
+              <label htmlFor="profile-name">Display Name</label>
+              <div style={{ position: 'relative' }}>
+                <input
+                  id="profile-name"
+                  className="input"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Your full name"
+                />
+              </div>
             </div>
 
             <div className="field">
-              <label>Registered Email (Locked to Roll Number)</label>
-              <input className="input mono" value={profile.email} disabled />
-            </div>
-
-            <div className="field">
-              <label>Active Section Timetable</label>
+              <label>Section Timetable</label>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 {(['B', 'C'] as SectionId[]).map((sec) => (
                   <button
@@ -88,13 +188,12 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     className={`btn ${section === sec ? 'btn-primary' : ''}`}
                     onClick={() => setSection(sec)}
                   >
-                    AI&amp;DS Section {sec}
+                    Section {sec}
                   </button>
                 ))}
               </div>
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                Switching sections loads that section&apos;s timetable for your account only; it never
-                exposes or modifies another student&apos;s records.
+              <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                Changes your active timetable only; your records stay private.
               </span>
             </div>
 
@@ -111,25 +210,29 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   onChange={(e) => setTargetPercentage(e.target.value)}
                 />
               </div>
+
               <div className="field">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label htmlFor="last-day">Last Working Day</label>
+                <label htmlFor="last-day">Semester End Date</label>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    id="last-day"
+                    type="date"
+                    className="input mono"
+                    value={lastWorkingDay}
+                    onChange={(e) => setLastWorkingDay(e.target.value)}
+                  />
                   <button
                     type="button"
                     className="btn btn-sm"
-                    style={{ padding: '2px 8px', fontSize: 11 }}
-                    onClick={() => setLastWorkingDay(deriveLastWorkingDayFromEffective(timetable.effectiveFrom))}
+                    title="Auto-calculate from timetable W.e.f date"
+                    onClick={() =>
+                      setLastWorkingDay(deriveLastWorkingDayFromEffective(timetable.effectiveFrom))
+                    }
+                    style={{ flexShrink: 0, minHeight: 44 }}
                   >
-                    Auto from Timetable
+                    <RotateCcw size={14} />
                   </button>
                 </div>
-                <input
-                  id="last-day"
-                  type="date"
-                  className="input mono"
-                  value={lastWorkingDay}
-                  onChange={(e) => setLastWorkingDay(e.target.value)}
-                />
               </div>
             </div>
 
@@ -141,66 +244,108 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             )}
 
             <button type="submit" className="btn btn-primary">
-              <Save size={15} /> Save Profile &amp; Settings
+              <Save size={15} /> Save Preferences
             </button>
           </form>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div className="card">
-            <div className="card-header">
-              <h3 className="card-title">
-                <Sliders size={18} color="var(--primary)" /> Active Timetable Metadata
-              </h3>
-            </div>
-            <div style={{ fontSize: 13, display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div>
-                <strong>Branch:</strong> {timetable.branchLabel}
-              </div>
-              <div>
-                <strong>Room:</strong> <span className="mono">{timetable.roomNo}</span> ·{' '}
-                <strong>A.Y.:</strong> <span className="mono">{timetable.academicYear}</span>
-              </div>
-              <div>
-                <strong>Regulation:</strong> <span className="mono">{timetable.regulation}</span> ·{' '}
-                <strong>W.e.f:</strong> <span className="mono">{timetable.effectiveFrom}</span>
-              </div>
-              <div>
-                <strong>Status:</strong>{' '}
-                {timetable.isCustomEdited ? 'Custom Edited Timetable' : 'Official Transcribed Timetable'}
-              </div>
-            </div>
+        {/* Clean Key-Value Settings Card */}
+        <div className="card">
+          <div className="card-header">
+            <h3 className="card-title">
+              <Building2 size={18} /> Academic &amp; Timetable Details
+            </h3>
           </div>
 
-          <div className="card">
-            <div className="card-header">
-              <h3 className="card-title">
-                <Database size={18} color="var(--primary)" /> Account Data Management
-              </h3>
-            </div>
-            <p style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)' }}>
-              All attendance, submissions, points, and feedback are permanently persisted in the
-              SQLite database for <span className="mono">{profile.rollNumber}</span>.
-            </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {[
+              {
+                icon: <User size={14} />,
+                label: 'Branch',
+                value: timetable.branchLabel,
+              },
+              {
+                icon: <CalendarRange size={14} />,
+                label: 'Academic Year',
+                value: timetable.academicYear,
+                mono: true,
+              },
+              {
+                icon: <CalendarRange size={14} />,
+                label: 'Batch & Reg',
+                value: `${timetable.batch} · ${timetable.regulation}`,
+                mono: true,
+              },
+              {
+                icon: <CalendarRange size={14} />,
+                label: 'Effective From',
+                value: timetable.effectiveFrom,
+                mono: true,
+              },
+              {
+                icon: <ShieldCheck size={14} />,
+                label: 'Session & Sync',
+                value: 'Persistent Login · Live Sync',
+              },
+            ].map((row) => (
+              <div
+                key={row.label}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '10px 12px',
+                  borderRadius: 12,
+                  background: 'var(--surface-muted)',
+                  border: '1px solid var(--border)',
+                  fontSize: 12.5,
+                }}
+              >
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    color: 'var(--text-muted)',
+                    fontWeight: 600,
+                  }}
+                >
+                  {row.icon}
+                  {row.label}
+                </span>
+                <span
+                  className={row.mono ? 'mono' : ''}
+                  style={{ fontWeight: 700, textAlign: 'right' }}
+                >
+                  {row.value}
+                </span>
+              </div>
+            ))}
           </div>
 
-          <div className="card">
-            <div className="card-header">
-              <h3 className="card-title">
-                <Shield size={18} color="var(--emerald)" /> Backend &amp; Policy Status
-              </h3>
-            </div>
-            <div className="alert alert-info">
-              <div style={{ fontSize: 12 }}>
-                <strong>Connected:</strong> Node.js API + SQLite database with{' '}
-                <code>scrypt</code> password hashing and session-token authentication.
-                <div style={{ marginTop: 6 }}>
-                  <strong>Optional institutional integrations not yet configured:</strong> SMTP
-                  email verification delivery, college ERP attendance sync, and official
-                  detention/condonation policy rules.
+          <div style={{ marginTop: 12 }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ width: '100%', justifyContent: 'space-between' }}
+              onClick={() => setShowSystemDetails((v) => !v)}
+            >
+              <span>Integration &amp; Policy Notes</span>
+              {showSystemDetails ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </button>
+            {showSystemDetails && (
+              <div className="alert alert-info" style={{ marginTop: 8, fontSize: 12 }}>
+                <div>
+                  <strong>Active Stack:</strong> Node.js + SQLite with real-time SSE sync and
+                  session authentication.
+                  <div style={{ marginTop: 4 }}>
+                    <strong>Not connected:</strong> College ERP attendance sync and SMTP email
+                    verification delivery.
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
       </div>
