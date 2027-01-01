@@ -3,6 +3,7 @@ import {
   AttendanceStatus,
   SectionId,
   SectionTimetable,
+  StudentAttendanceMap,
   StudentProfile,
   StudentStore,
   TimetablePeriod,
@@ -227,9 +228,7 @@ export interface AdminRosterEntry {
   targetPercentage: number | null;
   lastWorkingDay: string | null;
   createdAt: string | null;
-  recordedPeriods: number;
-  presentPeriods: number;
-  absentPeriods: number;
+  attendance: StudentAttendanceMap;
   submittedDays: number;
 }
 
@@ -238,6 +237,7 @@ export interface AdminOverview {
   totalAllowed: number;
   registeredCount: number;
   unregisteredCount: number;
+  timetables: Partial<Record<SectionId, SectionTimetable>>;
   roster: AdminRosterEntry[];
   feedbacks: Array<{
     id: string;

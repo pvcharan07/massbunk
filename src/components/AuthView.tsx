@@ -128,9 +128,12 @@ export const AuthView: React.FC<AuthViewProps> = ({
             MB
           </div>
           <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800 }}>MassBunk</h1>
-          <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)', fontSize: 14 }}>
+          <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)', fontSize: 13 }}>
             B.Tech AI &amp; Data Science · Attendance &amp; Safe Bunk Tracker
           </p>
+          <div style={{ marginTop: 6 }}>
+            <span className="badge badge-primary">Created by Venkata Charan (24HM1A30A5)</span>
+          </div>
         </div>
 
         <div className="card">

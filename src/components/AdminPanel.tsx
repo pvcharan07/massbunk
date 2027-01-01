@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  Download,
   KeyRound,
   LogOut,
   MessageSquare,
+  Printer,
   RefreshCw,
   Search,
   Shield,
@@ -11,18 +13,31 @@ import {
   Users,
   XCircle,
 } from 'lucide-react';
+import { getOfficialTimetable } from '../data/timetables';
 import {
   AdminOverview,
-  AdminRosterEntry,
   apiAdminDeleteStudent,
   apiAdminLogout,
   apiAdminOverview,
   apiAdminResetStudentPassword,
 } from '../utils/api';
+import {
+  calculateCompletedSemesterStats,
+  parseEffectiveFromToISO,
+  toLocalDateISO,
+} from '../utils/attendance';
 
 interface AdminPanelProps {
   adminEmail: string;
   onSignOut: () => void;
+}
+
+function csvEscape(val: string | number | null | undefined): string {
+  const str = val === null || val === undefined ? '' : String(val);
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
 }
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut }) => {
@@ -52,10 +67,63 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
     loadOverview();
   }, []);
 
-  const filteredRoster = useMemo(() => {
+  const enrichedRoster = useMemo(() => {
     if (!data) return [];
+    const ttB = data.timetables?.B ?? getOfficialTimetable('B');
+    const ttC = data.timetables?.C ?? getOfficialTimetable('C');
+    const now = new Date();
+
+    return data.roster.map((st) => {
+      if (!st.registered || !st.section) {
+        return {
+          ...st,
+          attendedPeriods: 0,
+          completedPeriods: 0,
+          absentPeriods: 0,
+          percentage: null as number | null,
+          points: 0,
+          policyLabel: 'Not Registered',
+          policyClass: 'badge-neutral',
+        };
+      }
+      const tt = st.section === 'C' ? ttC : ttB;
+      const semStart = parseEffectiveFromToISO(tt.effectiveFrom);
+      const target = st.targetPercentage ?? 85;
+      const sem = calculateCompletedSemesterStats(tt, st.attendance, semStart, target, now);
+      const absentCount = sem.completedPeriods - sem.attendedPeriods;
+      const points = sem.attendedPeriods * 2 - absentCount;
+
+      let policyLabel = 'No Classes Yet';
+      let policyClass = 'badge-neutral';
+      if (sem.completedPeriods > 0) {
+        if (sem.status === 'detained_risk') {
+          policyLabel = 'Detained (<75%)';
+          policyClass = 'badge-absent';
+        } else if (sem.status === 'below_target') {
+          policyLabel = `Below ${target}%`;
+          policyClass = 'badge-pending';
+        } else {
+          policyLabel = `On Track (≥${target}%)`;
+          policyClass = 'badge-present';
+        }
+      }
+
+      return {
+        ...st,
+        attendedPeriods: sem.attendedPeriods,
+        completedPeriods: sem.completedPeriods,
+        absentPeriods: absentCount,
+        percentage: sem.completedPeriods > 0 ? sem.percentageOfCompleted : null,
+        points,
+        policyLabel,
+        policyClass,
+      };
+    });
+  }, [data]);
+
+  const filteredRoster = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return data.roster.filter((item) => {
+    return enrichedRoster.filter((item) => {
       if (filter === 'registered' && !item.registered) return false;
       if (filter === 'unregistered' && item.registered) return false;
       if ((filter === 'B' || filter === 'C') && item.section !== filter) return false;
@@ -66,7 +134,120 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
         (item.email ?? '').toLowerCase().includes(q)
       );
     });
-  }, [data, filter, search]);
+  }, [enrichedRoster, filter, search]);
+
+  const handleExportCsv = () => {
+    const headers = [
+      'Roll Number',
+      'Registration Status',
+      'Name',
+      'Email',
+      'Section',
+      'Attended Periods',
+      'Completed Periods',
+      'Absent Periods',
+      'Attendance %',
+      'Policy Status',
+      'Points',
+      'Submitted Days',
+      'Target %',
+      'Joined At',
+    ];
+    const rows = filteredRoster.map((st) => [
+      st.rollNumber,
+      st.registered ? 'Registered' : 'Not Registered',
+      st.name ?? '-',
+      st.email ?? '-',
+      st.section ?? '-',
+      st.registered ? st.attendedPeriods : '-',
+      st.registered ? st.completedPeriods : '-',
+      st.registered ? st.absentPeriods : '-',
+      st.percentage !== null ? `${st.percentage.toFixed(1)}%` : '-',
+      st.policyLabel,
+      st.registered ? st.points : '-',
+      st.registered ? st.submittedDays : '-',
+      st.targetPercentage ?? '-',
+      st.createdAt ? new Date(st.createdAt).toLocaleString() : '-',
+    ]);
+
+    const csvContent =
+      [headers, ...rows].map((row) => row.map(csvEscape).join(',')).join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `massbunk-attendance-${toLocalDateISO()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setMsg(`Exported ${filteredRoster.length} student rows to CSV.`);
+    setTimeout(() => setMsg(null), 3000);
+  };
+
+  const handleExportPrintTable = () => {
+    const win = window.open('', '_blank', 'width=1100,height=780');
+    if (!win) return;
+    const rowsHtml = filteredRoster
+      .map(
+        (st) => `
+        <tr>
+          <td>${st.rollNumber}</td>
+          <td>${st.registered ? 'Registered' : 'Not Registered'}</td>
+          <td>${st.name ?? '—'}</td>
+          <td>${st.email ?? '—'}</td>
+          <td>${st.section ?? '—'}</td>
+          <td>${st.registered ? `${st.attendedPeriods} / ${st.completedPeriods}` : '—'}</td>
+          <td>${st.registered ? st.absentPeriods : '—'}</td>
+          <td><strong>${st.percentage !== null ? `${st.percentage.toFixed(1)}%` : '—'}</strong></td>
+          <td>${st.policyLabel}</td>
+          <td>${st.registered ? st.points : '—'}</td>
+        </tr>`
+      )
+      .join('');
+
+    win.document.write(`<!doctype html>
+      <html>
+        <head>
+          <title>MassBunk Attendance Report (${toLocalDateISO()})</title>
+          <style>
+            body { font-family: Inter, Arial, sans-serif; padding: 24px; color: #111; }
+            h1 { margin: 0 0 4px; font-size: 20px; }
+            .sub { color: #555; font-size: 12px; margin-bottom: 16px; }
+            table { width: 100%; border-collapse: collapse; font-size: 12px; }
+            th, td { border: 1px solid #ccc; padding: 7px 8px; text-align: left; }
+            th { background: #f3f4f6; font-weight: 700; }
+            tr:nth-child(even) { background: #fafafa; }
+            @media print { body { padding: 8px; } }
+          </style>
+        </head>
+        <body>
+          <h1>MassBunk — B.Tech AI &amp; DS Attendance Report</h1>
+          <div class="sub">
+            Created by Venkata Charan (24HM1A30A5) · Generated: ${new Date().toLocaleString()} ·
+            Filter: ${filter.toUpperCase()} (${filteredRoster.length} students)
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Roll Number</th>
+                <th>Status</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Sec</th>
+                <th>Attended / Completed</th>
+                <th>Absent</th>
+                <th>Attendance %</th>
+                <th>Policy Status</th>
+                <th>Points</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </body>
+      </html>`);
+    win.document.close();
+    win.focus();
+    win.print();
+  };
 
   const handleResetPassword = async (e: React.FormEvent, roll: string) => {
     e.preventDefault();
@@ -107,7 +288,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
             <div className="brand-logo">MB</div>
             <div>
               <div style={{ fontWeight: 800, fontSize: 15, lineHeight: 1.1 }}>MassBunk Admin</div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{adminEmail}</div>
+              <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                Created by Venkata Charan (24HM1A30A5) · {adminEmail}
+              </div>
             </div>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
@@ -135,7 +318,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
         )}
 
         {loading && !data ? (
-          <div className="card">Loading student roster...</div>
+          <div className="card">Loading student roster &amp; attendance...</div>
         ) : data ? (
           <>
             {/* Summary KPIs */}
@@ -180,15 +363,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
               </div>
             </div>
 
-            {/* Roster Explorer */}
+            {/* Tabular Attendance & Registration Explorer */}
             <div className="card">
               <div className="card-header">
                 <h3 className="card-title">
-                  <Users size={18} /> Student Registration &amp; Account Details
+                  <Users size={18} /> Everyone&apos;s Attendance &amp; Accounts
                 </h3>
-                <span className="badge badge-neutral mono">
-                  Showing {filteredRoster.length} / {data.totalAllowed}
-                </span>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button type="button" className="btn btn-sm btn-primary" onClick={handleExportCsv}>
+                    <Download size={13} /> Export CSV
+                  </button>
+                  <button type="button" className="btn btn-sm" onClick={handleExportPrintTable}>
+                    <Printer size={13} /> Print / PDF Table
+                  </button>
+                </div>
               </div>
 
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -233,137 +421,174 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
                 </div>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 540, overflowY: 'auto' }}>
-                {filteredRoster.map((st: AdminRosterEntry) => (
-                  <div
-                    key={st.rollNumber}
-                    style={{
-                      border: '1px solid var(--border)',
-                      borderRadius: 12,
-                      padding: 12,
-                      background: 'var(--surface-muted)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 8,
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                        gap: 8,
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <span className="mono" style={{ fontWeight: 800, fontSize: 14 }}>
-                          {st.rollNumber}
-                        </span>
-                        {st.registered ? (
-                          <span className="badge badge-present">
-                            <CheckCircle2 size={12} /> Registered
-                          </span>
-                        ) : (
-                          <span className="badge badge-neutral">
-                            <XCircle size={12} /> Not Registered
-                          </span>
-                        )}
-                        {st.section && (
-                          <span className="badge badge-primary">Sec {st.section}</span>
-                        )}
-                      </div>
-
-                      {st.registered && (
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={() => {
-                              setResetRoll(resetRoll === st.rollNumber ? null : st.rollNumber);
-                              setNewPwd('');
-                            }}
+              {/* Clean Tabular View */}
+              <div style={{ overflowX: 'auto', maxHeight: 540, overflowY: 'auto' }}>
+                <table
+                  style={{
+                    width: '100%',
+                    borderCollapse: 'collapse',
+                    fontSize: 12,
+                    minWidth: 940,
+                  }}
+                >
+                  <thead>
+                    <tr style={{ background: 'var(--surface-muted)', position: 'sticky', top: 0, zIndex: 2 }}>
+                      {[
+                        'Roll No',
+                        'Status',
+                        'Name',
+                        'Email',
+                        'Sec',
+                        'Attended / Completed',
+                        'Absent',
+                        'Attendance %',
+                        'Policy Status',
+                        'Points',
+                        'Password / Actions',
+                      ].map((h) => (
+                        <th
+                          key={h}
+                          style={{
+                            padding: '9px 8px',
+                            textAlign: 'left',
+                            border: '1px solid var(--border)',
+                            fontWeight: 700,
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredRoster.map((st) => (
+                      <React.Fragment key={st.rollNumber}>
+                        <tr>
+                          <td
+                            className="mono"
+                            style={{ padding: '8px', border: '1px solid var(--border)', fontWeight: 700 }}
                           >
-                            <KeyRound size={13} /> Reset Password
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-absent"
-                            onClick={() => handleDeleteStudent(st.rollNumber)}
+                            {st.rollNumber}
+                          </td>
+                          <td style={{ padding: '8px', border: '1px solid var(--border)' }}>
+                            {st.registered ? (
+                              <span className="badge badge-present">
+                                <CheckCircle2 size={11} /> Registered
+                              </span>
+                            ) : (
+                              <span className="badge badge-neutral">
+                                <XCircle size={11} /> Not Registered
+                              </span>
+                            )}
+                          </td>
+                          <td style={{ padding: '8px', border: '1px solid var(--border)', fontWeight: 600 }}>
+                            {st.name ?? '—'}
+                          </td>
+                          <td
+                            className="mono"
+                            style={{ padding: '8px', border: '1px solid var(--border)', fontSize: 11 }}
                           >
-                            <Trash2 size={13} /> Remove
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    {st.registered ? (
-                      <div
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-                          gap: 6,
-                          fontSize: 12,
-                          color: 'var(--text-secondary)',
-                        }}
-                      >
-                        <div>
-                          <strong>Name:</strong> {st.name}
-                        </div>
-                        <div>
-                          <strong>Email:</strong> <span className="mono">{st.email}</span>
-                        </div>
-                        <div>
-                          <strong>Password:</strong>{' '}
-                          <span className="mono">{st.passwordStatus}</span>
-                        </div>
-                        <div>
-                          <strong>Attendance:</strong>{' '}
-                          <span className="mono">
-                            {st.presentPeriods} Present / {st.recordedPeriods} Recorded (
-                            {st.submittedDays} submitted days)
-                          </span>
-                        </div>
-                        <div>
-                          <strong>Target / End:</strong>{' '}
-                          <span className="mono">
-                            {st.targetPercentage}% · {st.lastWorkingDay}
-                          </span>
-                        </div>
-                        <div>
-                          <strong>Joined:</strong>{' '}
-                          <span className="mono">
-                            {st.createdAt ? new Date(st.createdAt).toLocaleString() : '—'}
-                          </span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        Student has not created an account yet.
-                      </div>
-                    )}
-
-                    {resetRoll === st.rollNumber && (
-                      <form
-                        onSubmit={(e) => handleResetPassword(e, st.rollNumber)}
-                        style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}
-                      >
-                        <input
-                          type="text"
-                          className="input"
-                          style={{ flex: '1 1 180px' }}
-                          placeholder="Enter new password (min 4 chars)"
-                          value={newPwd}
-                          onChange={(e) => setNewPwd(e.target.value)}
-                          required
-                        />
-                        <button type="submit" className="btn btn-sm btn-primary">
-                          Save New Password
-                        </button>
-                      </form>
-                    )}
-                  </div>
-                ))}
+                            {st.email ?? '—'}
+                          </td>
+                          <td style={{ padding: '8px', border: '1px solid var(--border)' }}>
+                            {st.section ? (
+                              <span className="badge badge-primary">Sec {st.section}</span>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td
+                            className="mono"
+                            style={{ padding: '8px', border: '1px solid var(--border)' }}
+                          >
+                            {st.registered ? `${st.attendedPeriods} / ${st.completedPeriods}` : '—'}
+                          </td>
+                          <td
+                            className="mono"
+                            style={{ padding: '8px', border: '1px solid var(--border)' }}
+                          >
+                            {st.registered ? st.absentPeriods : '—'}
+                          </td>
+                          <td
+                            className="mono"
+                            style={{ padding: '8px', border: '1px solid var(--border)', fontWeight: 800 }}
+                          >
+                            {st.percentage !== null ? `${st.percentage.toFixed(1)}%` : '—'}
+                          </td>
+                          <td style={{ padding: '8px', border: '1px solid var(--border)' }}>
+                            <span className={`badge ${st.policyClass}`}>{st.policyLabel}</span>
+                          </td>
+                          <td
+                            className="mono"
+                            style={{ padding: '8px', border: '1px solid var(--border)' }}
+                          >
+                            {st.registered ? (st.points >= 0 ? `+${st.points}` : st.points) : '—'}
+                          </td>
+                          <td style={{ padding: '8px', border: '1px solid var(--border)' }}>
+                            {st.registered ? (
+                              <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm"
+                                  title={st.passwordStatus ?? ''}
+                                  onClick={() => {
+                                    setResetRoll(resetRoll === st.rollNumber ? null : st.rollNumber);
+                                    setNewPwd('');
+                                  }}
+                                >
+                                  <KeyRound size={12} /> Reset
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-absent"
+                                  onClick={() => handleDeleteStudent(st.rollNumber)}
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              </div>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                        </tr>
+                        {resetRoll === st.rollNumber && (
+                          <tr>
+                            <td
+                              colSpan={11}
+                              style={{
+                                padding: '8px 10px',
+                                border: '1px solid var(--border)',
+                                background: 'var(--surface-muted)',
+                              }}
+                            >
+                              <form
+                                onSubmit={(e) => handleResetPassword(e, st.rollNumber)}
+                                style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
+                              >
+                                <span style={{ fontSize: 12, fontWeight: 700 }}>
+                                  New password for {st.rollNumber} ({st.passwordStatus}):
+                                </span>
+                                <input
+                                  type="text"
+                                  className="input"
+                                  style={{ width: 220, minHeight: 36, padding: '6px 10px' }}
+                                  placeholder="Min 4 characters"
+                                  value={newPwd}
+                                  onChange={(e) => setNewPwd(e.target.value)}
+                                  required
+                                />
+                                <button type="submit" className="btn btn-sm btn-primary">
+                                  Save Password
+                                </button>
+                              </form>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
 
@@ -408,9 +633,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
         <div className="alert alert-info" style={{ fontSize: 12 }}>
           <Shield size={16} style={{ flexShrink: 0, marginTop: 2 }} />
           <span>
-            Passwords are stored securely using salted <code>scrypt</code> hashes (plaintext
-            passwords are never stored). Use <strong>Reset Password</strong> above if any student
-            needs a new password.
+            Passwords are stored securely using salted <code>scrypt</code> hashes. Attendance
+            totals shown above use the live semester timetable (including default absences and
+            always-present Sports/Library).
           </span>
         </div>
       </div>

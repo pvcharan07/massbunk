@@ -498,18 +498,15 @@ const server = http.createServer(async (req, res) => {
             'SELECT roll_number, email, name, password_hash, section, target_percentage, last_working_day, created_at FROM students'
           )
           .all();
-        const attAgg = db
+        const attRows = db
           .prepare(
-            `SELECT roll_number,
-                    COUNT(*) AS total_recorded,
-                    SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) AS present_count,
-                    SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) AS absent_count
-             FROM attendance GROUP BY roll_number`
+            'SELECT roll_number, date_iso, period_id, status, subject_code, abbr, subject_name, updated_at FROM attendance'
           )
           .all();
         const subAgg = db
           .prepare('SELECT roll_number, COUNT(*) AS submitted_days FROM day_submissions GROUP BY roll_number')
           .all();
+        const ttRows = db.prepare('SELECT section, data_json FROM timetables').all();
         const feedbacks = db
           .prepare(
             'SELECT id, roll_number, message, created_at FROM feedback ORDER BY created_at DESC'
@@ -517,12 +514,31 @@ const server = http.createServer(async (req, res) => {
           .all();
 
         const studentMap = new Map(students.map((s) => [s.roll_number, s]));
-        const attMap = new Map(attAgg.map((a) => [a.roll_number, a]));
         const subMap = new Map(subAgg.map((s) => [s.roll_number, s.submitted_days]));
+        const attByRoll = new Map();
+        for (const r of attRows) {
+          const map = attByRoll.get(r.roll_number) || {};
+          map[`${r.date_iso}::${r.period_id}`] = {
+            status: r.status,
+            updatedAt: r.updated_at,
+            subjectCode: r.subject_code,
+            abbr: r.abbr,
+            subjectName: r.subject_name,
+          };
+          attByRoll.set(r.roll_number, map);
+        }
+
+        const customTimetables = {};
+        for (const row of ttRows) {
+          try {
+            customTimetables[row.section] = JSON.parse(row.data_json);
+          } catch {
+            // ignore
+          }
+        }
 
         const roster = ALL_ALLOWED_ROLLS.map((roll) => {
           const st = studentMap.get(roll);
-          const att = attMap.get(roll);
           if (!st) {
             return {
               rollNumber: roll,
@@ -534,9 +550,7 @@ const server = http.createServer(async (req, res) => {
               targetPercentage: null,
               lastWorkingDay: null,
               createdAt: null,
-              recordedPeriods: 0,
-              presentPeriods: 0,
-              absentPeriods: 0,
+              attendance: {},
               submittedDays: 0,
             };
           }
@@ -550,9 +564,7 @@ const server = http.createServer(async (req, res) => {
             targetPercentage: st.target_percentage,
             lastWorkingDay: st.last_working_day,
             createdAt: st.created_at,
-            recordedPeriods: Number(att?.total_recorded || 0),
-            presentPeriods: Number(att?.present_count || 0),
-            absentPeriods: Number(att?.absent_count || 0),
+            attendance: attByRoll.get(roll) || {},
             submittedDays: Number(subMap.get(roll) || 0),
           };
         });
@@ -565,6 +577,7 @@ const server = http.createServer(async (req, res) => {
             totalAllowed: ALL_ALLOWED_ROLLS.length,
             registeredCount: students.length,
             unregisteredCount: ALL_ALLOWED_ROLLS.length - students.length,
+            timetables: customTimetables,
             roster,
             feedbacks: feedbacks.map((f) => ({
               id: f.id,

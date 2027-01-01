@@ -268,8 +268,8 @@ export const App: React.FC = () => {
             <div className="brand-logo">MB</div>
             <div>
               <div style={{ fontWeight: 800, fontSize: 15, lineHeight: 1.1 }}>MassBunk</div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                AI &amp; DS · Sec {store.profile.section}
+              <div style={{ fontSize: 10.5, color: 'var(--text-muted)', lineHeight: 1.2 }}>
+                Created by Venkata Charan (24HM1A30A5)
               </div>
             </div>
           </div>
