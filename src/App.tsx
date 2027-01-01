@@ -1,0 +1,291 @@
+import React, { useEffect, useState } from 'react';
+import { Calendar, CheckCircle2, Home, Moon, Sun, User } from 'lucide-react';
+import { AuthView } from './components/AuthView';
+import { HomeDashboard } from './components/HomeDashboard';
+import { ProfilePage } from './components/ProfilePage';
+import { SchedulePage } from './components/SchedulePage';
+import { getOfficialTimetable } from './data/timetables';
+import { AttendanceStatus, SectionTimetable, StudentStore, TimetablePeriod } from './types';
+import {
+  apiFetchMe,
+  apiLoadSectionTimetable,
+  apiLogout,
+  apiMarkAttendance,
+  apiSendFeedback,
+  apiSubmitDay,
+  apiUndoSubmitDay,
+  apiUpdateProfile,
+  getAuthToken,
+  getCachedMe,
+  getCachedTimetable,
+  setAuthToken,
+  setCachedMe,
+} from './utils/api';
+
+type Tab = 'home' | 'schedule' | 'profile';
+
+export const App: React.FC = () => {
+  const [store, setStore] = useState<StudentStore | null>(() =>
+    getAuthToken() ? getCachedMe() : null
+  );
+  const [initializing, setInitializing] = useState(() =>
+    Boolean(getAuthToken() && !getCachedMe())
+  );
+  const [tab, setTab] = useState<Tab>('home');
+  const [timetable, setTimetable] = useState<SectionTimetable>(() => {
+    const cached = getAuthToken() ? getCachedMe() : null;
+    const sec = cached?.profile.section ?? 'B';
+    return getCachedTimetable(sec) ?? getOfficialTimetable(sec);
+  });
+  const [toast, setToast] = useState<string | null>(null);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    const saved = localStorage.getItem('massbunk_theme_v3');
+    return saved === 'light' ? 'light' : 'dark';
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('massbunk_theme_v3', theme);
+  }, [theme]);
+
+  const toggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
+  useEffect(() => {
+    const token = getAuthToken();
+    if (!token) {
+      setInitializing(false);
+      return;
+    }
+    apiFetchMe()
+      .then((loaded) => {
+        setStore(loaded);
+        return apiLoadSectionTimetable(loaded.profile.section).then(setTimetable);
+      })
+      .catch(() => {
+        setAuthToken(null);
+        setStore(null);
+      })
+      .finally(() => setInitializing(false));
+  }, []);
+
+  useEffect(() => {
+    if (store) {
+      apiLoadSectionTimetable(store.profile.section)
+        .then(setTimetable)
+        .catch(() => setTimetable(getOfficialTimetable(store.profile.section)));
+    }
+  }, [store?.profile.section]);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2600);
+  };
+
+  const handleAuthenticated = async (authenticatedStore: StudentStore) => {
+    setCachedMe(authenticatedStore);
+    setStore(authenticatedStore);
+    const tt = await apiLoadSectionTimetable(authenticatedStore.profile.section).catch(() =>
+      getOfficialTimetable(authenticatedStore.profile.section)
+    );
+    setTimetable(tt);
+    setTab('home');
+  };
+
+  const handleSignOut = async () => {
+    await apiLogout();
+    setStore(null);
+  };
+
+  const handleMarkAttendance = async (
+    period: TimetablePeriod,
+    dateISO: string,
+    status: AttendanceStatus
+  ) => {
+    if (!store) return;
+    try {
+      const updated = await apiMarkAttendance(period, dateISO, status);
+      setCachedMe(updated);
+      setStore(updated);
+      if (status === 'pending') {
+        showToast(`Cleared ${period.abbr} for ${dateISO}`);
+      } else {
+        showToast(
+          `Saved ${period.abbr} as ${status === 'present' ? 'Present' : 'Absent'} for ${dateISO}`
+        );
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save attendance');
+    }
+  };
+
+  const handleSendFeedback = async (message: string) => {
+    if (!store) return;
+    const updated = await apiSendFeedback(message);
+    setStore(updated);
+    showToast('Feedback saved!');
+  };
+
+  const handleUpdateProfile = async (patch: Partial<StudentStore['profile']>) => {
+    if (!store) return;
+    const updated = await apiUpdateProfile(patch);
+    setStore(updated);
+    if (patch.section) {
+      const tt = await apiLoadSectionTimetable(patch.section).catch(() =>
+        getOfficialTimetable(patch.section!)
+      );
+      setTimetable(tt);
+    }
+    showToast('Profile settings saved');
+  };
+
+  const handleSubmitDay = async (dateISO: string) => {
+    if (!store) return;
+    try {
+      const updated = await apiSubmitDay(dateISO);
+      setStore(updated);
+      showToast(`Submitted attendance for ${dateISO}. Undo available for 24 hours.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to submit day');
+    }
+  };
+
+  const handleUndoSubmitDay = async (dateISO: string) => {
+    if (!store) return;
+    try {
+      const updated = await apiUndoSubmitDay(dateISO);
+      setStore(updated);
+      showToast(`Unlocked ${dateISO} for editing.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Cannot undo submission');
+    }
+  };
+
+  const handleUpdateTimetable = (updated: SectionTimetable) => {
+    setTimetable(updated);
+    showToast(`Updated Section ${updated.section} timetable`);
+  };
+
+  if (initializing) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: 'var(--text-secondary)' }}>
+        Loading MassBunk...
+      </div>
+    );
+  }
+
+  const renderThemeButton = () => (
+    <button
+      type="button"
+      className="btn btn-sm"
+      onClick={toggleTheme}
+      aria-label="Toggle Dark or Light mode"
+    >
+      {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+      <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+    </button>
+  );
+
+  if (!store) {
+    return (
+      <>
+        <div style={{ position: 'fixed', top: 12, right: 12, zIndex: 50 }}>
+          {renderThemeButton()}
+        </div>
+        <AuthView onAuthenticated={handleAuthenticated} />
+      </>
+    );
+  }
+
+  return (
+    <div className="app-shell">
+      <header className="top-bar">
+        <div className="top-bar-inner">
+          <div className="brand-group">
+            <div className="brand-logo">MB</div>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: 15, lineHeight: 1.1 }}>MassBunk</div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                AI &amp; DS · Sec {store.profile.section}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span className="badge badge-neutral mono">{store.profile.rollNumber}</span>
+            {renderThemeButton()}
+          </div>
+        </div>
+      </header>
+
+      {toast && (
+        <div className="toast" role="status" aria-live="polite">
+          <CheckCircle2 size={16} color="#34d399" />
+          <span>{toast}</span>
+        </div>
+      )}
+
+      <main style={{ flex: 1 }}>
+        {tab === 'home' && (
+          <HomeDashboard
+            store={store}
+            timetable={timetable}
+            onSendFeedback={handleSendFeedback}
+            onGoToSchedule={() => setTab('schedule')}
+            onGoToProfile={() => setTab('profile')}
+          />
+        )}
+        {tab === 'schedule' && (
+          <SchedulePage
+            store={store}
+            timetable={timetable}
+            onMarkAttendance={handleMarkAttendance}
+            onSubmitDay={handleSubmitDay}
+            onUndoSubmitDay={handleUndoSubmitDay}
+            onUpdateTimetable={handleUpdateTimetable}
+          />
+        )}
+        {tab === 'profile' && (
+          <ProfilePage
+            store={store}
+            timetable={timetable}
+            onUpdateProfile={handleUpdateProfile}
+            onSignOut={handleSignOut}
+          />
+        )}
+      </main>
+
+      <nav className="bottom-nav" aria-label="Primary navigation">
+        <div className="bottom-nav-inner">
+          <button
+            type="button"
+            className={`nav-item ${tab === 'home' ? 'active' : ''}`}
+            onClick={() => setTab('home')}
+          >
+            <Home size={19} />
+            <span>Home</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-item ${tab === 'schedule' ? 'active' : ''}`}
+            onClick={() => setTab('schedule')}
+          >
+            <Calendar size={19} />
+            <span>Schedule</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-item ${tab === 'profile' ? 'active' : ''}`}
+            onClick={() => setTab('profile')}
+          >
+            <User size={19} />
+            <span>Profile</span>
+          </button>
+        </div>
+      </nav>
+    </div>
+  );
+};
+
+export default App;

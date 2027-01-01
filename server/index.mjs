@@ -1,0 +1,558 @@
+import http from 'node:http';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+import { isValidAllowedRollNumber, isValidEmail, normalizeRollNumber } from './rollValidation.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = path.resolve(__dirname, '..');
+const DATA_DIR = path.join(ROOT_DIR, 'data');
+const DIST_DIR = path.join(ROOT_DIR, 'dist');
+const PORT = Number(process.env.PORT || 3001);
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const db = new DatabaseSync(path.join(DATA_DIR, 'massbunk.db'));
+
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  PRAGMA foreign_keys = ON;
+
+  CREATE TABLE IF NOT EXISTS students (
+    roll_number TEXT PRIMARY KEY,
+    email TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    section TEXT NOT NULL CHECK (section IN ('B', 'C')),
+    target_percentage INTEGER NOT NULL DEFAULT 85,
+    last_working_day TEXT NOT NULL DEFAULT '2027-03-31',
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    roll_number TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    FOREIGN KEY (roll_number) REFERENCES students(roll_number) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS attendance (
+    roll_number TEXT NOT NULL,
+    date_iso TEXT NOT NULL,
+    period_id TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('present', 'absent')),
+    subject_code TEXT NOT NULL,
+    abbr TEXT NOT NULL,
+    subject_name TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (roll_number, date_iso, period_id),
+    FOREIGN KEY (roll_number) REFERENCES students(roll_number) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS feedback (
+    id TEXT PRIMARY KEY,
+    roll_number TEXT NOT NULL,
+    message TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (roll_number) REFERENCES students(roll_number) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS timetables (
+    section TEXT PRIMARY KEY CHECK (section IN ('B', 'C')),
+    data_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS day_submissions (
+    roll_number TEXT NOT NULL,
+    date_iso TEXT NOT NULL,
+    submitted_at TEXT NOT NULL,
+    PRIMARY KEY (roll_number, date_iso),
+    FOREIGN KEY (roll_number) REFERENCES students(roll_number) ON DELETE CASCADE
+  );
+`);
+
+// Automatically align legacy default 2026-11-11 to the active timetable semester end (2027-03-31)
+db.prepare("UPDATE students SET last_working_day = '2027-03-31' WHERE last_working_day = '2026-11-11'").run();
+db.prepare('UPDATE students SET target_percentage = 85 WHERE target_percentage = 75').run();
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password, storedHash) {
+  const [salt, keyHex] = String(storedHash).split(':');
+  if (!salt || !keyHex) return false;
+  const derived = crypto.scryptSync(password, salt, 64);
+  const storedBuf = Buffer.from(keyHex, 'hex');
+  if (derived.length !== storedBuf.length) return false;
+  return crypto.timingSafeEqual(derived, storedBuf);
+}
+
+function createSession(rollNumber) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const now = new Date();
+  const expires = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+  db.prepare(
+    'INSERT INTO sessions (token, roll_number, created_at, expires_at) VALUES (?, ?, ?, ?)'
+  ).run(token, rollNumber, now.toISOString(), expires.toISOString());
+  return token;
+}
+
+function getAuthenticatedRoll(req) {
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  if (!token) return null;
+  const row = db
+    .prepare('SELECT roll_number, expires_at FROM sessions WHERE token = ?')
+    .get(token);
+  if (!row) return null;
+  if (new Date(row.expires_at).getTime() < Date.now()) {
+    db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+    return null;
+  }
+  return { rollNumber: row.roll_number, token };
+}
+
+function buildStudentPayload(rollNumber) {
+  const student = db
+    .prepare(
+      'SELECT roll_number, email, name, section, target_percentage, last_working_day, created_at FROM students WHERE roll_number = ?'
+    )
+    .get(rollNumber);
+  if (!student) return null;
+
+  const attRows = db
+    .prepare(
+      'SELECT date_iso, period_id, status, subject_code, abbr, subject_name, updated_at FROM attendance WHERE roll_number = ?'
+    )
+    .all(rollNumber);
+
+  const attendance = {};
+  for (const r of attRows) {
+    attendance[`${r.date_iso}::${r.period_id}`] = {
+      status: r.status,
+      updatedAt: r.updated_at,
+      subjectCode: r.subject_code,
+      abbr: r.abbr,
+      subjectName: r.subject_name,
+    };
+  }
+
+  const feedbackRows = db
+    .prepare(
+      'SELECT id, roll_number, message, created_at FROM feedback WHERE roll_number = ? ORDER BY created_at DESC'
+    )
+    .all(rollNumber);
+
+  const subRows = db
+    .prepare('SELECT date_iso, submitted_at FROM day_submissions WHERE roll_number = ?')
+    .all(rollNumber);
+  const submissions = {};
+  for (const s of subRows) {
+    submissions[s.date_iso] = s.submitted_at;
+  }
+
+  return {
+    profile: {
+      rollNumber: student.roll_number,
+      email: student.email,
+      name: student.name,
+      passwordHash: '', // Never expose password hash to client
+      section: student.section,
+      targetPercentage: student.target_percentage,
+      lastWorkingDay: student.last_working_day,
+      createdAt: student.created_at,
+    },
+    attendance,
+    submissions,
+    feedback: feedbackRows.map((f) => ({
+      id: f.id,
+      rollNumber: f.roll_number,
+      message: f.message,
+      createdAt: f.created_at,
+    })),
+  };
+}
+
+function sendJson(res, status, data, req) {
+  const jsonStr = JSON.stringify(data);
+  const headers = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+  };
+  if (req && String(req.headers['accept-encoding'] || '').includes('gzip') && jsonStr.length > 1024) {
+    headers['Content-Encoding'] = 'gzip';
+    res.writeHead(status, headers);
+    return res.end(zlib.gzipSync(jsonStr));
+  }
+  res.writeHead(status, headers);
+  res.end(jsonStr);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += chunk;
+      if (raw.length > 2 * 1024 * 1024) {
+        reject(new Error('Payload too large'));
+      }
+    });
+    req.on('end', () => {
+      if (!raw) return resolve({});
+      try {
+        resolve(JSON.parse(raw));
+      } catch {
+        reject(new Error('Invalid JSON body'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function toLocalDateISO(d = new Date()) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+};
+
+const server = http.createServer(async (req, res) => {
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+    });
+    return res.end();
+  }
+
+  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  const pathname = url.pathname;
+
+  try {
+    if (pathname === '/api/health' && req.method === 'GET') {
+      return sendJson(res, 200, { ok: true, database: 'sqlite' });
+    }
+
+    if (pathname === '/api/auth/register' && req.method === 'POST') {
+      const body = await readBody(req);
+      const roll = normalizeRollNumber(body.rollNumber);
+      const email = String(body.email || '').trim().toLowerCase();
+      const name = String(body.name || '').trim();
+      const password = String(body.password || '');
+      const section = body.section === 'C' ? 'C' : body.section === 'B' ? 'B' : null;
+
+      if (!isValidAllowedRollNumber(roll)) {
+        return sendJson(res, 400, {
+          error: 'Roll number must be in 24HM1A3001–24HM1A30G7 or 25HM1A3001–25HM1A3011.',
+        });
+      }
+      if (!isValidEmail(email)) {
+        return sendJson(res, 400, { error: 'Please enter a valid personal email address.' });
+      }
+      if (!name) {
+        return sendJson(res, 400, { error: 'Full name is required.' });
+      }
+      if (password.length < 4) {
+        return sendJson(res, 400, { error: 'Password must be at least 4 characters.' });
+      }
+      if (!section) {
+        return sendJson(res, 400, { error: 'Please select Section B or C.' });
+      }
+
+      const existingRoll = db
+        .prepare('SELECT roll_number FROM students WHERE roll_number = ?')
+        .get(roll);
+      if (existingRoll) {
+        return sendJson(res, 409, { error: `An account for ${roll} already exists. Please sign in.` });
+      }
+
+      const existingEmail = db
+        .prepare('SELECT roll_number FROM students WHERE email = ?')
+        .get(email);
+      if (existingEmail) {
+        return sendJson(res, 409, {
+          error: `That email is already registered to roll number ${existingEmail.roll_number}.`,
+        });
+      }
+
+      const passwordHash = hashPassword(password);
+      db.prepare(
+        'INSERT INTO students (roll_number, email, name, password_hash, section, target_percentage, last_working_day, created_at) VALUES (?, ?, ?, ?, ?, 85, ?, ?)'
+      ).run(roll, email, name, passwordHash, section, '2027-03-31', new Date().toISOString());
+
+      const token = createSession(roll);
+      const store = buildStudentPayload(roll);
+      return sendJson(res, 201, { token, store });
+    }
+
+    if (pathname === '/api/auth/login' && req.method === 'POST') {
+      const body = await readBody(req);
+      const roll = normalizeRollNumber(body.rollNumber);
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+
+      if (!isValidAllowedRollNumber(roll)) {
+        return sendJson(res, 400, {
+          error: 'Roll number must be in 24HM1A3001–24HM1A30G7 or 25HM1A3001–25HM1A3011.',
+        });
+      }
+
+      const student = db
+        .prepare('SELECT roll_number, email, password_hash FROM students WHERE roll_number = ?')
+        .get(roll);
+      if (!student) {
+        return sendJson(res, 404, {
+          error: `No account found for ${roll}. Switch to Register to create your account.`,
+        });
+      }
+      if (student.email !== email) {
+        return sendJson(res, 401, { error: 'Email does not match this student account.' });
+      }
+      if (!verifyPassword(password, student.password_hash)) {
+        return sendJson(res, 401, { error: 'Incorrect password.' });
+      }
+
+      const token = createSession(roll);
+      const store = buildStudentPayload(roll);
+      return sendJson(res, 200, { token, store });
+    }
+
+    if (pathname === '/api/auth/logout' && req.method === 'POST') {
+      const auth = getAuthenticatedRoll(req);
+      if (auth) {
+        db.prepare('DELETE FROM sessions WHERE token = ?').run(auth.token);
+      }
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // Protected routes below
+    if (pathname.startsWith('/api/')) {
+      const auth = getAuthenticatedRoll(req);
+      if (!auth) {
+        return sendJson(res, 401, { error: 'Unauthorized. Please sign in.' });
+      }
+
+      if (pathname === '/api/me' && req.method === 'GET') {
+        const store = buildStudentPayload(auth.rollNumber);
+        if (!store) return sendJson(res, 404, { error: 'Student not found.' });
+        return sendJson(res, 200, { store });
+      }
+
+      if (pathname === '/api/profile' && req.method === 'PATCH') {
+        const body = await readBody(req);
+        const current = db
+          .prepare('SELECT name, section, target_percentage, last_working_day FROM students WHERE roll_number = ?')
+          .get(auth.rollNumber);
+        if (!current) return sendJson(res, 404, { error: 'Student not found.' });
+
+        const nextName = body.name ? String(body.name).trim() : current.name;
+        const nextSection = body.section === 'B' || body.section === 'C' ? body.section : current.section;
+        const nextTarget =
+          body.targetPercentage !== undefined
+            ? Math.min(100, Math.max(1, Math.round(Number(body.targetPercentage) || 75)))
+            : current.target_percentage;
+        const nextLastDay = body.lastWorkingDay
+          ? String(body.lastWorkingDay).slice(0, 10)
+          : current.last_working_day;
+
+        db.prepare(
+          'UPDATE students SET name = ?, section = ?, target_percentage = ?, last_working_day = ? WHERE roll_number = ?'
+        ).run(nextName, nextSection, nextTarget, nextLastDay, auth.rollNumber);
+
+        return sendJson(res, 200, { store: buildStudentPayload(auth.rollNumber) });
+      }
+
+      if (pathname === '/api/attendance' && req.method === 'PUT') {
+        const body = await readBody(req);
+        const dateISO = String(body.dateISO || '').slice(0, 10);
+        const periodId = String(body.periodId || '');
+        const status = body.status;
+
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO) || !periodId) {
+          return sendJson(res, 400, { error: 'Invalid dateISO or periodId.' });
+        }
+        if (dateISO > toLocalDateISO()) {
+          return sendJson(res, 400, { error: 'Future dates cannot be edited.' });
+        }
+
+        const existingSub = db
+          .prepare('SELECT submitted_at FROM day_submissions WHERE roll_number = ? AND date_iso = ?')
+          .get(auth.rollNumber, dateISO);
+        if (existingSub) {
+          return sendJson(res, 403, {
+            error:
+              dateISO < toLocalDateISO()
+                ? 'Next day has started — submitted attendance for previous days is permanently locked.'
+                : 'This day is already submitted. Click Undo Submit today before midnight to make changes.',
+          });
+        }
+
+        if (status === 'present' || status === 'absent') {
+          db.prepare(
+            `INSERT INTO attendance (roll_number, date_iso, period_id, status, subject_code, abbr, subject_name, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(roll_number, date_iso, period_id) DO UPDATE SET
+               status = excluded.status,
+               subject_code = excluded.subject_code,
+               abbr = excluded.abbr,
+               subject_name = excluded.subject_name,
+               updated_at = excluded.updated_at`
+          ).run(
+            auth.rollNumber,
+            dateISO,
+            periodId,
+            status,
+            String(body.subjectCode || ''),
+            String(body.abbr || ''),
+            String(body.subjectName || ''),
+            new Date().toISOString()
+          );
+        } else {
+          return sendJson(res, 400, { error: 'Invalid status. Only present or absent is allowed.' });
+        }
+
+        return sendJson(res, 200, { store: buildStudentPayload(auth.rollNumber) });
+      }
+
+      if (pathname === '/api/attendance/submit' && req.method === 'POST') {
+        const body = await readBody(req);
+        const dateISO = String(body.dateISO || '').slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO) || dateISO > toLocalDateISO()) {
+          return sendJson(res, 400, { error: 'Invalid dateISO for submission.' });
+        }
+        const already = db
+          .prepare('SELECT submitted_at FROM day_submissions WHERE roll_number = ? AND date_iso = ?')
+          .get(auth.rollNumber, dateISO);
+        if (!already) {
+          db.prepare(
+            'INSERT INTO day_submissions (roll_number, date_iso, submitted_at) VALUES (?, ?, ?)'
+          ).run(auth.rollNumber, dateISO, new Date().toISOString());
+        }
+        return sendJson(res, 200, { store: buildStudentPayload(auth.rollNumber) });
+      }
+
+      if (pathname === '/api/attendance/undo-submit' && req.method === 'POST') {
+        const body = await readBody(req);
+        const dateISO = String(body.dateISO || '').slice(0, 10);
+        const existing = db
+          .prepare('SELECT submitted_at FROM day_submissions WHERE roll_number = ? AND date_iso = ?')
+          .get(auth.rollNumber, dateISO);
+        if (!existing) {
+          return sendJson(res, 404, { error: 'No submission found for this date.' });
+        }
+        if (dateISO < toLocalDateISO()) {
+          return sendJson(res, 403, {
+            error: 'Next day has started — submitted attendance is permanently locked.',
+          });
+        }
+        db.prepare('DELETE FROM day_submissions WHERE roll_number = ? AND date_iso = ?').run(
+          auth.rollNumber,
+          dateISO
+        );
+        return sendJson(res, 200, { store: buildStudentPayload(auth.rollNumber) });
+      }
+
+      if (pathname === '/api/feedback' && req.method === 'POST') {
+        const body = await readBody(req);
+        const msg = String(body.message || '').trim().slice(0, 500);
+        if (!msg) return sendJson(res, 400, { error: 'Feedback message cannot be empty.' });
+        const id = `fb_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+        db.prepare(
+          'INSERT INTO feedback (id, roll_number, message, created_at) VALUES (?, ?, ?, ?)'
+        ).run(id, auth.rollNumber, msg, new Date().toISOString());
+        return sendJson(res, 201, { store: buildStudentPayload(auth.rollNumber) });
+      }
+
+      if (pathname.startsWith('/api/timetables/')) {
+        const parts = pathname.split('/').filter(Boolean); // ['api', 'timetables', 'B', ('reset')]
+        const sec = parts[2] === 'B' || parts[2] === 'C' ? parts[2] : null;
+        if (!sec) return sendJson(res, 400, { error: 'Invalid section.' });
+
+        if (parts.length === 3 && req.method === 'GET') {
+          const row = db.prepare('SELECT data_json FROM timetables WHERE section = ?').get(sec);
+          return sendJson(res, 200, { timetable: row ? JSON.parse(row.data_json) : null });
+        }
+
+        if (parts.length === 3 && req.method === 'PUT') {
+          const body = await readBody(req);
+          if (!body.timetable || !body.timetable.days) {
+            return sendJson(res, 400, { error: 'Invalid timetable payload.' });
+          }
+          const tt = { ...body.timetable, section: sec, lastUpdatedAt: new Date().toISOString() };
+          db.prepare(
+            `INSERT INTO timetables (section, data_json, updated_at)
+             VALUES (?, ?, ?)
+             ON CONFLICT(section) DO UPDATE SET data_json = excluded.data_json, updated_at = excluded.updated_at`
+          ).run(sec, JSON.stringify(tt), new Date().toISOString());
+          return sendJson(res, 200, { timetable: tt });
+        }
+
+        if (parts.length === 4 && parts[3] === 'reset' && req.method === 'POST') {
+          db.prepare('DELETE FROM timetables WHERE section = ?').run(sec);
+          return sendJson(res, 200, { reset: true });
+        }
+      }
+
+      return sendJson(res, 404, { error: 'API endpoint not found.' });
+    }
+
+    // Serve static dist/ files in production
+    if (fs.existsSync(DIST_DIR)) {
+      const safePath = pathname === '/' ? '/index.html' : pathname;
+      const fullPath = path.join(DIST_DIR, safePath);
+      if (fullPath.startsWith(DIST_DIR) && fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
+        const ext = path.extname(fullPath);
+        const isAsset = safePath.startsWith('/assets/');
+        const cacheHeader = isAsset ? 'public, max-age=31536000, immutable' : 'no-cache';
+        const acceptGzip = String(req.headers['accept-encoding'] || '').includes('gzip');
+        if (acceptGzip && (ext === '.js' || ext === '.css' || ext === '.html')) {
+          res.writeHead(200, {
+            'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+            'Cache-Control': cacheHeader,
+            'Content-Encoding': 'gzip',
+          });
+          return fs.createReadStream(fullPath).pipe(zlib.createGzip()).pipe(res);
+        }
+        res.writeHead(200, {
+          'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+          'Cache-Control': cacheHeader,
+        });
+        return fs.createReadStream(fullPath).pipe(res);
+      }
+      const indexHtml = path.join(DIST_DIR, 'index.html');
+      if (fs.existsSync(indexHtml)) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        return fs.createReadStream(indexHtml).pipe(res);
+      }
+    }
+
+    return sendJson(res, 404, { error: 'Not found' });
+  } catch (err) {
+    return sendJson(res, 500, { error: err?.message || 'Internal server error' });
+  }
+});
+
+server.listen(PORT, () => {
+  console.log(`MassBunk API server listening on http://localhost:${PORT}`);
+});

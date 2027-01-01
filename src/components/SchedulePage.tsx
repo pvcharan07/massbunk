@@ -1,0 +1,590 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Calendar as CalendarIcon,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Coffee,
+  Edit3,
+  Lock,
+  RotateCcw,
+  Send,
+  TrendingUp,
+  XCircle,
+} from 'lucide-react';
+import { LUNCH_BREAK } from '../data/timetables';
+import { AttendanceStatus, SectionTimetable, StudentStore, TimetablePeriod } from '../types';
+import {
+  addDaysISO,
+  attendanceKey,
+  buildEffectiveSemesterAttendance,
+  calculateCompletedSemesterStats,
+  calculateMonthlyStats,
+  calculateSafeBunksBySubject,
+  calculateTodayProjections,
+  formatDisplayDate,
+  getDaySubmissionLockState,
+  getEffectivePeriodStatus,
+  getPeriodLiveState,
+  getScheduledPeriodsForDate,
+  parseEffectiveFromToISO,
+  parseLocalDateISO,
+  toLocalDateISO,
+} from '../utils/attendance';
+import { TimetableEditor } from './TimetableEditor';
+import { WeeklyTimetableGrid } from './WeeklyTimetableGrid';
+
+interface SchedulePageProps {
+  store: StudentStore;
+  timetable: SectionTimetable;
+  onMarkAttendance: (period: TimetablePeriod, dateISO: string, status: AttendanceStatus) => void;
+  onSubmitDay: (dateISO: string) => void;
+  onUndoSubmitDay: (dateISO: string) => void;
+  onUpdateTimetable: (updated: SectionTimetable) => void;
+}
+
+export const SchedulePage: React.FC<SchedulePageProps> = ({
+  store,
+  timetable,
+  onMarkAttendance,
+  onSubmitDay,
+  onUndoSubmitDay,
+  onUpdateTimetable,
+}) => {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(id);
+  }, []);
+
+  const todayISO = toLocalDateISO(now);
+  const [selectedDateISO, setSelectedDateISO] = useState(todayISO);
+  const [viewMonth, setViewMonth] = useState(() => {
+    const d = parseLocalDateISO(todayISO);
+    return { year: d.getFullYear(), month: d.getMonth() };
+  });
+  const [showEditor, setShowEditor] = useState(false);
+
+  const isFutureDate = selectedDateISO > todayISO;
+  const scheduledPeriods = useMemo(
+    () => getScheduledPeriodsForDate(timetable, selectedDateISO),
+    [timetable, selectedDateISO]
+  );
+
+  const semesterStartISO = useMemo(
+    () => parseEffectiveFromToISO(timetable.effectiveFrom),
+    [timetable.effectiveFrom]
+  );
+  const semesterAttendance = useMemo(
+    () =>
+      buildEffectiveSemesterAttendance(
+        timetable,
+        store.attendance,
+        semesterStartISO,
+        store.profile.lastWorkingDay,
+        now
+      ),
+    [timetable, store.attendance, semesterStartISO, store.profile.lastWorkingDay, now]
+  );
+
+  const submissionState = useMemo(
+    () => getDaySubmissionLockState(store.submissions?.[selectedDateISO], selectedDateISO, now),
+    [store.submissions, selectedDateISO, now]
+  );
+  const allMarkedForSelectedDay =
+    scheduledPeriods.length > 0 &&
+    scheduledPeriods.every(
+      (p) => getEffectivePeriodStatus(store.attendance, selectedDateISO, p, now).status !== 'pending'
+    );
+  const hasSavedDraftForSelectedDay = scheduledPeriods.some(
+    (p) => Boolean(store.attendance[attendanceKey(selectedDateISO, p.id)])
+  );
+  const isPeriodEditingLocked = isFutureDate || submissionState.isSubmitted;
+
+  const semesterOverall = useMemo(
+    () =>
+      calculateCompletedSemesterStats(
+        timetable,
+        semesterAttendance,
+        semesterStartISO,
+        store.profile.targetPercentage,
+        now
+      ),
+    [timetable, semesterAttendance, semesterStartISO, store.profile.targetPercentage, now]
+  );
+
+  const projections = useMemo(
+    () => calculateTodayProjections(timetable, semesterAttendance, todayISO, now),
+    [timetable, semesterAttendance, todayISO, now]
+  );
+
+  const safeBunks = useMemo(
+    () =>
+      calculateSafeBunksBySubject(
+        timetable,
+        semesterAttendance,
+        store.profile.targetPercentage,
+        todayISO,
+        store.profile.lastWorkingDay
+      ),
+    [
+      timetable,
+      semesterAttendance,
+      store.profile.targetPercentage,
+      todayISO,
+      store.profile.lastWorkingDay,
+    ]
+  );
+
+  const selectDate = (iso: string) => {
+    setSelectedDateISO(iso);
+    const d = parseLocalDateISO(iso);
+    setViewMonth({ year: d.getFullYear(), month: d.getMonth() });
+  };
+
+  // Build month calendar cells
+  const calendarDays = useMemo(() => {
+    const firstOfMonth = new Date(viewMonth.year, viewMonth.month, 1);
+    const startDay = firstOfMonth.getDay(); // 0=Sun
+    const startDate = new Date(viewMonth.year, viewMonth.month, 1 - startDay);
+    const cells: Array<{ iso: string; dayNum: number; inMonth: boolean }> = [];
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(startDate);
+      d.setDate(startDate.getDate() + i);
+      cells.push({
+        iso: toLocalDateISO(d),
+        dayNum: d.getDate(),
+        inMonth: d.getMonth() === viewMonth.month,
+      });
+    }
+    return cells;
+  }, [viewMonth]);
+
+  const monthTitle = new Date(viewMonth.year, viewMonth.month, 1).toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+  });
+
+  const viewMonthKey = `${viewMonth.year}-${String(viewMonth.month + 1).padStart(2, '0')}`;
+  const viewMonthStats = useMemo(
+    () => calculateMonthlyStats(store.attendance, viewMonthKey, store.profile.targetPercentage),
+    [store.attendance, viewMonthKey, store.profile.targetPercentage]
+  );
+
+  const changeMonth = (delta: number) => {
+    setViewMonth((prev) => {
+      const d = new Date(prev.year, prev.month + delta, 1);
+      return { year: d.getFullYear(), month: d.getMonth() };
+    });
+  };
+
+  const morningPeriods = scheduledPeriods.filter((p) => p.periodNumber <= 4);
+  const afternoonPeriods = scheduledPeriods.filter((p) => p.periodNumber >= 5);
+
+  const renderPeriodRow = (p: TimetablePeriod) => {
+    const { status, isDefault } = getEffectivePeriodStatus(
+      store.attendance,
+      selectedDateISO,
+      p,
+      now
+    );
+    const liveState = getPeriodLiveState(selectedDateISO, p.startTime, p.endTime, now);
+    return (
+      <div
+        key={p.id}
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 12,
+          padding: 12,
+          borderRadius: 12,
+          border: liveState === 'live' ? '2px solid var(--primary)' : '1px solid var(--border)',
+          background:
+            liveState === 'live'
+              ? 'var(--primary-soft)'
+              : p.needsReview
+              ? 'var(--amber-soft)'
+              : 'var(--surface)',
+        }}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: 'var(--primary)' }}>
+              P{p.periodNumber} · {p.startTime} – {p.endTime}
+            </span>
+            <span className="badge badge-neutral mono">{p.abbr}</span>
+            {p.isLabBlock && <span className="badge badge-primary">Lab</span>}
+            {liveState === 'live' && <span className="badge badge-primary">Live Now</span>}
+            {p.needsReview && (
+              <span className="badge badge-pending">
+                <AlertTriangle size={12} /> Needs Review
+              </span>
+            )}
+          </div>
+          <div style={{ fontWeight: 700, fontSize: 15 }}>{p.subjectName}</div>
+          <div className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+            Code: {p.subjectCode}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {status === 'present' && (
+            <span className="badge badge-present">
+              <CheckCircle2 size={13} /> {isDefault ? 'Present (Auto)' : 'Present'}
+            </span>
+          )}
+          {status === 'absent' && (
+            <span className="badge badge-absent">
+              <XCircle size={13} /> {isDefault ? 'Absent (Default)' : 'Absent'}
+            </span>
+          )}
+          {status === 'pending' && (
+            <span className="badge badge-pending">
+              <Clock size={13} /> Pending
+            </span>
+          )}
+
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              type="button"
+              disabled={isPeriodEditingLocked}
+              className={`btn btn-sm btn-present ${status === 'present' ? 'active' : ''}`}
+              onClick={() => onMarkAttendance(p, selectedDateISO, 'present')}
+            >
+              Present
+            </button>
+            <button
+              type="button"
+              disabled={isPeriodEditingLocked}
+              className={`btn btn-sm btn-absent ${status === 'absent' ? 'active' : ''}`}
+              onClick={() => onMarkAttendance(p, selectedDateISO, 'absent')}
+            >
+              Absent
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="container">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>
+            Schedule · Section {timetable.section}
+          </h2>
+          <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+            {timetable.branchLabel} · Room {timetable.roomNo} · W.e.f {timetable.effectiveFrom} ·{' '}
+            <strong className="mono">
+              Overall (Sem): {semesterOverall.percentageOfCompleted.toFixed(1)}% (
+              {semesterOverall.attendedPeriods}/{semesterOverall.completedPeriods} completed)
+            </strong>
+          </div>
+        </div>
+        <button type="button" className="btn btn-primary" onClick={() => setShowEditor((v) => !v)}>
+          <Edit3 size={15} /> {showEditor ? 'Hide Timetable Editor' : 'Edit Section Timetable'}
+        </button>
+      </div>
+
+      {showEditor && (
+        <TimetableEditor
+          timetable={timetable}
+          lastWorkingDay={store.profile.lastWorkingDay}
+          onUpdate={onUpdateTimetable}
+          onClose={() => setShowEditor(false)}
+        />
+      )}
+
+      {/* Full Weekly Timetable (MON–SAT) */}
+      <WeeklyTimetableGrid timetable={timetable} todayISO={todayISO} now={now} />
+
+      {/* Calendar + Selected Day */}
+      <div className="grid-2" style={{ alignItems: 'start' }}>
+        <div className="card">
+          <div className="card-header">
+            <div>
+              <h3 className="card-title">
+                <CalendarIcon size={18} color="var(--primary)" /> {monthTitle}
+              </h3>
+              <div className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                Month: {viewMonthStats.hasData ? `${viewMonthStats.percentage.toFixed(1)}% (${viewMonthStats.present}/${viewMonthStats.total})` : '0.0% (0/0)'}
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 4 }}>
+              <button type="button" className="btn btn-sm" onClick={() => changeMonth(-1)} aria-label="Previous month">
+                <ChevronLeft size={15} />
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => changeMonth(1)} aria-label="Next month">
+                <ChevronRight size={15} />
+              </button>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-sm" onClick={() => selectDate(addDaysISO(todayISO, -1))}>
+              Yesterday
+            </button>
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => selectDate(todayISO)}>
+              Today
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => selectDate(addDaysISO(todayISO, 1))}>
+              Tomorrow
+            </button>
+          </div>
+
+          <div className="calendar-grid" style={{ marginBottom: 6 }}>
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+              <div key={d} style={{ textAlign: 'center', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)' }}>
+                {d}
+              </div>
+            ))}
+          </div>
+          <div className="calendar-grid">
+            {calendarDays.map((c) => {
+              const hasRecords = Object.keys(store.attendance).some((k) => k.startsWith(`${c.iso}::`));
+              return (
+                <button
+                  key={c.iso}
+                  type="button"
+                  onClick={() => selectDate(c.iso)}
+                  className={`calendar-day ${c.iso === selectedDateISO ? 'selected' : ''} ${
+                    c.iso === todayISO ? 'today' : ''
+                  } ${!c.inMonth ? 'other-month' : ''}`}
+                >
+                  <span>{c.dayNum}</span>
+                  {hasRecords && (
+                    <span
+                      className="calendar-dot"
+                      style={{
+                        background: c.iso === selectedDateISO ? '#fff' : 'var(--emerald)',
+                      }}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Selected Date Schedule */}
+        <div className="card">
+          <div className="card-header">
+            <div>
+              <h3 className="card-title">{formatDisplayDate(selectedDateISO)}</h3>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                {isFutureDate
+                  ? 'Future date — attendance editing is locked until this date arrives.'
+                  : submissionState.isSubmitted
+                  ? submissionState.canUndo
+                    ? `Submitted & locked. You can Undo Submit today before midnight (${Math.ceil(
+                        submissionState.remainingMs / (1000 * 60)
+                      )}m left).`
+                    : 'Next day has started — submitted attendance is permanently locked.'
+                  : 'Select Present or Absent for every class below, then click Submit Day Attendance.'}
+              </div>
+            </div>
+            {isFutureDate ? (
+              <span className="badge badge-pending">
+                <Lock size={12} /> Future Date Locked
+              </span>
+            ) : submissionState.isSubmitted ? (
+              <span className="badge badge-present">
+                <Lock size={12} /> {submissionState.canUndo ? 'Submitted (Undo Today)' : 'Locked (Next Day)'}
+              </span>
+            ) : hasSavedDraftForSelectedDay ? (
+              <span className="badge badge-primary">
+                Draft Saved · Synced Across Devices
+              </span>
+            ) : null}
+          </div>
+
+          {scheduledPeriods.length === 0 ? (
+            <div className="alert alert-info">
+              <span>No classes scheduled for this weekday (Sunday / Holiday).</span>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {morningPeriods.map(renderPeriodRow)}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  padding: '8px 12px',
+                  borderRadius: 10,
+                  background: 'var(--surface-muted)',
+                  color: 'var(--text-secondary)',
+                  fontSize: 13,
+                  fontWeight: 600,
+                }}
+              >
+                <Coffee size={15} /> {LUNCH_BREAK.label} ({LUNCH_BREAK.startTime} – {LUNCH_BREAK.endTime}) · Not an attendance period
+              </div>
+              {afternoonPeriods.map(renderPeriodRow)}
+
+              {!isFutureDate && (
+                <div
+                  style={{
+                    marginTop: 6,
+                    paddingTop: 12,
+                    borderTop: '1px solid var(--border)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 10,
+                  }}
+                >
+                  {!submissionState.isSubmitted ? (
+                    <>
+                      <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                        {hasSavedDraftForSelectedDay
+                          ? 'Draft auto-saved to your account (synced across all devices). '
+                          : ''}
+                        {allMarkedForSelectedDay
+                          ? 'All classes marked — ready to submit.'
+                          : 'Mark Present or Absent for every class to enable Submit.'}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={!allMarkedForSelectedDay}
+                        onClick={() => onSubmitDay(selectedDateISO)}
+                      >
+                        <Send size={14} /> Submit Day Attendance
+                      </button>
+                    </>
+                  ) : submissionState.canUndo ? (
+                    <>
+                      <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                        Submitted. Changes locked — click Undo Submit today before midnight to edit.
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-absent"
+                        onClick={() => onUndoSubmitDay(selectedDateISO)}
+                      >
+                        <RotateCcw size={14} /> Undo Submit
+                      </button>
+                    </>
+                  ) : (
+                    <span style={{ fontSize: 12, color: 'var(--rose)', fontWeight: 600 }}>
+                      Next day has started. This submitted day&apos;s attendance is permanently locked.
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Projection · Today + Safe periods to miss */}
+      <div className="grid-2" style={{ alignItems: 'start' }}>
+        <div className="card">
+          <div className="card-header">
+            <h3 className="card-title">
+              <TrendingUp size={18} color="var(--primary)" /> Projection · Today
+            </h3>
+            <span className="badge badge-neutral mono">{todayISO}</span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {projections.map((proj) => (
+              <div
+                key={proj.id}
+                style={{
+                  padding: 12,
+                  borderRadius: 10,
+                  border: '1px solid var(--border)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 12,
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 14 }}>{proj.label}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{proj.description}</div>
+                </div>
+                <div className="mono" style={{ fontSize: 18, fontWeight: 800, whiteSpace: 'nowrap' }}>
+                  {proj.projectedPercentage === null ? '—' : `${proj.projectedPercentage.toFixed(1)}%`}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="card-header">
+            <h3 className="card-title">Safe periods to miss (by Subject)</h3>
+            <span className="badge badge-neutral mono">Target {store.profile.targetPercentage}%</span>
+          </div>
+          <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--text-secondary)' }}>
+            Calculated from your recorded attendance and scheduled future periods through{' '}
+            <span className="mono">{store.profile.lastWorkingDay}</span>. Projections depend on the
+            timetable and configured target and are not guarantees of institutional policy.
+          </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {safeBunks.map((sb) => {
+              const curPct =
+                sb.recordedTotal > 0
+                  ? ((sb.recordedPresent / sb.recordedTotal) * 100).toFixed(1)
+                  : '—';
+              return (
+                <div
+                  key={sb.subjectCode}
+                  style={{
+                    padding: '9px 12px',
+                    borderRadius: 10,
+                    background: 'var(--surface-muted)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 10,
+                  }}
+                >
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 13 }}>
+                      {sb.abbr} — {sb.subjectName}{' '}
+                      <span className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                        ({curPct === '—' ? '—' : `${curPct}%`})
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{sb.note}</div>
+                  </div>
+                  <span
+                    className={`badge ${
+                      sb.safeToMiss === null
+                        ? 'badge-neutral'
+                        : sb.neededToRecover > 0
+                        ? 'badge-absent'
+                        : sb.safeToMiss === 0
+                        ? 'badge-pending'
+                        : 'badge-present'
+                    } mono`}
+                    style={{ fontWeight: 800, whiteSpace: 'nowrap' }}
+                  >
+                    {sb.safeToMiss === null
+                      ? '—'
+                      : sb.neededToRecover > 0
+                      ? `Short by ${sb.neededToRecover}`
+                      : `${sb.safeToMiss} safe`}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Hidden usage check */}
+      <span style={{ display: 'none' }}>{attendanceKey(selectedDateISO, 'check')}</span>
+    </div>
+  );
+};
