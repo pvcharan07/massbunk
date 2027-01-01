@@ -40,7 +40,11 @@ interface SchedulePageProps {
   store: StudentStore;
   timetable: SectionTimetable;
   onMarkAttendance: (period: TimetablePeriod, dateISO: string, status: AttendanceStatus) => void;
-  onMarkAllPresent: (periods: TimetablePeriod[], dateISO: string) => void;
+  onMarkAllPeriods: (
+    periods: TimetablePeriod[],
+    dateISO: string,
+    status: 'present' | 'absent'
+  ) => void;
   onSubmitDay: (
     dateISO: string,
     records: Array<{
@@ -59,7 +63,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
   store,
   timetable,
   onMarkAttendance,
-  onMarkAllPresent,
+  onMarkAllPeriods,
   onSubmitDay,
   onUndoSubmitDay,
   onUpdateTimetable,
@@ -124,6 +128,11 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
     scheduledPeriods.length > 0 &&
     scheduledPeriods.every(
       (p) => getEffectivePeriodStatus(store.attendance, selectedDateISO, p, now).status === 'present'
+    );
+  const allAbsentSelectedDay =
+    scheduledPeriods.length > 0 &&
+    scheduledPeriods.every(
+      (p) => getEffectivePeriodStatus(store.attendance, selectedDateISO, p, now).status === 'absent'
     );
   const dayCounts = scheduledPeriods.reduce(
     (acc, p) => {
@@ -422,7 +431,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                   ? submissionState.canUndo
                     ? `Submitted & added to real attendance. Undo available for up to 1 day (${undoHoursLeft}h ${undoMinsLeft}m left).`
                     : '1-day undo window ended — submitted attendance is permanently locked.'
-                  : 'Use All Present or mark each class, then click Submit Day Attendance.'}
+                  : 'Quick-select All Present / All Absent or mark each class, then click Submit at the bottom.'}
               </div>
             </div>
             {isFutureDate ? (
@@ -446,7 +455,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {!isFutureDate && !submissionState.isSubmitted && (
+              {!isFutureDate && (
                 <div
                   style={{
                     display: 'flex',
@@ -460,18 +469,36 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                     border: '1px solid var(--border)',
                   }}
                 >
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                    {dayCounts.present} Present · {dayCounts.absent} Absent · {dayCounts.pending} Pending
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <div className="mono" style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}>
+                      {dayCounts.present} Present · {dayCounts.absent} Absent · {dayCounts.pending} Pending
+                    </div>
+                    {submissionState.isSubmitted && (
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                        {submissionState.canUndo
+                          ? 'Click Undo Submit below to re-enable quick selection'
+                          : 'Locked after 1-day undo window'}
+                      </div>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-present"
-                    disabled={allPresentSelectedDay}
-                    onClick={() => onMarkAllPresent(scheduledPeriods, selectedDateISO)}
-                  >
-                    <CheckCircle2 size={14} />{' '}
-                    {allPresentSelectedDay ? 'All Marked Present' : 'All Present'}
-                  </button>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className={`btn btn-sm btn-present ${allPresentSelectedDay ? 'active' : ''}`}
+                      disabled={isPeriodEditingLocked || allPresentSelectedDay}
+                      onClick={() => onMarkAllPeriods(scheduledPeriods, selectedDateISO, 'present')}
+                    >
+                      <CheckCircle2 size={14} /> All Present
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-sm btn-absent ${allAbsentSelectedDay ? 'active' : ''}`}
+                      disabled={isPeriodEditingLocked || allAbsentSelectedDay}
+                      onClick={() => onMarkAllPeriods(scheduledPeriods, selectedDateISO, 'absent')}
+                    >
+                      <XCircle size={14} /> All Absent
+                    </button>
+                  </div>
                 </div>
               )}
 

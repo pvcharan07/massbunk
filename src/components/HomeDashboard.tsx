@@ -774,7 +774,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
         <div className="card">
           <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-            DAILY MISSION
+            TODAY CLASSES
           </div>
           {dailyMission.isHoliday ? (
             <>
@@ -794,7 +794,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 }`}
               >
                 {dailyMission.isComplete ? <CheckCircle2 size={12} /> : <Clock size={12} />}
-                {dailyMission.isComplete ? 'Mission Complete' : 'In Progress'}
+                {dailyMission.isComplete ? 'All Marked' : 'In Progress'}
               </span>
             </>
           )}
@@ -1030,7 +1030,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         <div className="card">
           <div className="card-header">
             <h3 className="card-title">
-              <Flame size={18} /> Today&apos;s Daily Missions
+              <Flame size={18} /> Today Classes
             </h3>
             <button type="button" className="btn btn-sm btn-primary" onClick={onGoToSchedule}>
               Mark on Schedule

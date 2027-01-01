@@ -157,9 +157,10 @@ export async function apiMarkAttendance(
   return res.store;
 }
 
-export async function apiMarkAllPresent(
+export async function apiMarkAllPeriods(
   periods: TimetablePeriod[],
-  dateISO: string
+  dateISO: string,
+  status: 'present' | 'absent'
 ): Promise<StudentStore> {
   const res = await apiFetch<{ store: StudentStore }>('/api/attendance/batch', {
     method: 'PUT',
@@ -167,7 +168,7 @@ export async function apiMarkAllPresent(
       dateISO,
       records: periods.map((p) => ({
         periodId: p.id,
-        status: 'present',
+        status,
         subjectCode: p.subjectCode,
         abbr: p.abbr,
         subjectName: p.subjectName,

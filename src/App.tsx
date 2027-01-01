@@ -12,7 +12,7 @@ import {
   apiFetchMe,
   apiLoadSectionTimetable,
   apiLogout,
-  apiMarkAllPresent,
+  apiMarkAllPeriods,
   apiMarkAttendance,
   apiSendFeedback,
   apiSubmitDay,
@@ -195,14 +195,18 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleMarkAllPresent = async (periods: TimetablePeriod[], dateISO: string) => {
+  const handleMarkAllPeriods = async (
+    periods: TimetablePeriod[],
+    dateISO: string,
+    status: 'present' | 'absent'
+  ) => {
     if (!store || periods.length === 0) return;
     const prevStore = store;
     const nowISO = new Date().toISOString();
     const nextAttendance = { ...store.attendance };
     for (const p of periods) {
       nextAttendance[`${dateISO}::${p.id}`] = {
-        status: 'present',
+        status,
         updatedAt: nowISO,
         subjectCode: p.subjectCode,
         abbr: p.abbr,
@@ -216,17 +220,19 @@ export const App: React.FC = () => {
     lastMutationAtRef.current = Date.now();
     setCachedMe(optimisticStore);
     setStore(optimisticStore);
-    showToast(`Marked all ${periods.length} classes Present for ${dateISO}. Click Submit to confirm.`);
+    showToast(
+      `Marked all ${periods.length} classes ${status === 'present' ? 'Present' : 'Absent'} for ${dateISO}. Click Submit at the bottom to finalize.`
+    );
 
     try {
-      const updated = await apiMarkAllPresent(periods, dateISO);
+      const updated = await apiMarkAllPeriods(periods, dateISO, status);
       lastMutationAtRef.current = Date.now();
       setCachedMe(updated);
       setStore(updated);
     } catch (err) {
       setCachedMe(prevStore);
       setStore(prevStore);
-      showToast(err instanceof Error ? err.message : 'Failed to mark all Present');
+      showToast(err instanceof Error ? err.message : 'Failed to update all classes');
     }
   };
 
@@ -440,7 +446,7 @@ export const App: React.FC = () => {
             store={store}
             timetable={timetable}
             onMarkAttendance={handleMarkAttendance}
-            onMarkAllPresent={handleMarkAllPresent}
+            onMarkAllPeriods={handleMarkAllPeriods}
             onSubmitDay={handleSubmitDay}
             onUndoSubmitDay={handleUndoSubmitDay}
             onUpdateTimetable={handleUpdateTimetable}
