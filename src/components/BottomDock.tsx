@@ -9,8 +9,6 @@ export interface BottomDockHandle {
 interface BottomDockProps {
   activeTab: PagerTab;
   onSelectTab: (tab: PagerTab) => void;
-  /** Emits fractional index [0..2] while swiping directly across the dock bar, or null when finished. */
-  onScrubProgress: (progress: number | null) => void;
 }
 
 const DOCK_ITEMS: Array<{ id: PagerTab; label: string; Icon: React.ComponentType<{ size?: number }> }> = [
@@ -20,7 +18,7 @@ const DOCK_ITEMS: Array<{ id: PagerTab; label: string; Icon: React.ComponentType
 ];
 
 export const BottomDock = forwardRef<BottomDockHandle, BottomDockProps>(
-  ({ activeTab, onSelectTab, onScrubProgress }, ref) => {
+  ({ activeTab, onSelectTab }, ref) => {
     const innerRef = useRef<HTMLDivElement | null>(null);
     const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
     const suppressClickUntilRef = useRef<number>(0);
@@ -33,7 +31,7 @@ export const BottomDock = forwardRef<BottomDockHandle, BottomDockProps>(
       pointerId: number | null;
       startX: number;
       startY: number;
-      startTime: number;
+      startSlotFrac: number;
       scrubbing: boolean;
       latestFraction: number;
     }>({
@@ -41,7 +39,7 @@ export const BottomDock = forwardRef<BottomDockHandle, BottomDockProps>(
       pointerId: null,
       startX: 0,
       startY: 0,
-      startTime: 0,
+      startSlotFrac: activeIdx,
       scrubbing: false,
       latestFraction: activeIdx,
     });
@@ -49,10 +47,12 @@ export const BottomDock = forwardRef<BottomDockHandle, BottomDockProps>(
     const applyVisualProgress = (progress: number, liveMoving: boolean, scrubbing: boolean) => {
       const inner = innerRef.current;
       if (!inner) return;
+      // Allow subtle rubber-band overscroll (-0.08..2.08) visually while clamping selection to [0..2]
+      const visual = Math.min(2.08, Math.max(-0.08, progress));
       const clamped = Math.min(2, Math.max(0, progress));
-      const hoveredIdx = Math.round(clamped);
+      const nearbyIdx = Math.round(clamped);
 
-      inner.style.setProperty('--dock-progress', clamped.toFixed(4));
+      inner.style.setProperty('--dock-progress', visual.toFixed(4));
       inner.dataset.liveMoving = liveMoving ? 'true' : 'false';
       inner.dataset.scrubbing = scrubbing ? 'true' : 'false';
 
@@ -60,10 +60,10 @@ export const BottomDock = forwardRef<BottomDockHandle, BottomDockProps>(
         const btn = itemRefs.current[i];
         if (!btn) continue;
         const focus = Math.max(0, 1 - Math.abs(clamped - i));
-        const nudgePx = scrubbing ? Math.max(-5, Math.min(5, (i - clamped) * 4.5)) : 0;
+        const nudgePx = scrubbing ? Math.max(-4.5, Math.min(4.5, (i - clamped) * 4)) : 0;
         btn.style.setProperty('--nav-focus', focus.toFixed(3));
         btn.style.setProperty('--nav-nudge', `${nudgePx.toFixed(2)}px`);
-        btn.dataset.scrubTarget = scrubbing && hoveredIdx === i ? 'true' : 'false';
+        btn.dataset.scrubTarget = scrubbing && nearbyIdx === i ? 'true' : 'false';
       }
     };
 
@@ -82,7 +82,7 @@ export const BottomDock = forwardRef<BottomDockHandle, BottomDockProps>(
       [activeTab]
     );
 
-    // Sync gloss pill cleanly whenever activeTab updates
+    // Sync gloss pill smoothly whenever activeTab settles
     useEffect(() => {
       if (!pointerStateRef.current.scrubbing) {
         applyVisualProgress(activeIdx, false, false);
@@ -98,34 +98,31 @@ export const BottomDock = forwardRef<BottomDockHandle, BottomDockProps>(
       return () => detachWindowListeners();
     }, []);
 
-    const computeDockFraction = (clientX: number): number => {
+    const getDockMetrics = () => {
       const el = innerRef.current;
-      if (!el) return activeIdx;
+      if (!el) return { rectLeft: 0, colWidth: 110, step: 116 };
       const rect = el.getBoundingClientRect();
       const usableWidth = Math.max(1, rect.width - 12);
       const colWidth = (usableWidth - 12) / 3;
-      const relX = clientX - rect.left - 6 - colWidth / 2;
       const step = Math.max(1, colWidth + 6);
-      return Math.min(2, Math.max(0, relX / step));
+      return { rectLeft: rect.left, colWidth, step };
     };
 
-    const finishPointerById = (pointerId: number, clientX: number | null, cancelled = false) => {
+    const computeSlotAtX = (clientX: number): number => {
+      const { rectLeft, colWidth, step } = getDockMetrics();
+      const relX = clientX - rectLeft - 6 - colWidth / 2;
+      return Math.min(2, Math.max(0, Math.round(relX / step)));
+    };
+
+    const finishPointerById = (pointerId: number, cancelled = false) => {
       const ps = pointerStateRef.current;
       if (!ps.active || ps.pointerId !== pointerId) return;
 
       detachWindowListeners();
       const wasScrubbing = ps.scrubbing;
-      const elapsed = Math.max(16, Date.now() - ps.startTime);
-      const finalDx = clientX !== null ? clientX - ps.startX : 0;
-      const velocity = finalDx / elapsed;
-
-      let nextIdx = Math.round(Math.min(2, Math.max(0, ps.latestFraction)));
-      // Support crisp short flicks along the bottom bar
-      if (wasScrubbing && Math.abs(velocity) > 0.42 && Math.abs(finalDx) > 22 && nextIdx === activeIdx) {
-        if (velocity > 0 && activeIdx < 2) nextIdx = activeIdx + 1;
-        else if (velocity < 0 && activeIdx > 0) nextIdx = activeIdx - 1;
-      }
-      const targetTab = PAGER_TABS[nextIdx];
+      // Select purely by nearest button slot where the user lifted their finger
+      const nearbyIdx = Math.round(Math.min(2, Math.max(0, ps.latestFraction)));
+      const targetTab = PAGER_TABS[nearbyIdx];
 
       ps.active = false;
       ps.pointerId = null;
@@ -140,11 +137,13 @@ export const BottomDock = forwardRef<BottomDockHandle, BottomDockProps>(
       }
 
       if (wasScrubbing) {
-        onScrubProgress(null);
-        applyVisualProgress(cancelled ? activeIdx : nextIdx, false, false);
+        const destIdx = cancelled ? activeIdx : nearbyIdx;
+        applyVisualProgress(destIdx, false, false);
         if (!cancelled) {
           suppressClickUntilRef.current = Date.now() + 180;
-          onSelectTab(targetTab);
+          if (targetTab !== activeTab) {
+            onSelectTab(targetTab);
+          }
         }
       }
     };
@@ -153,24 +152,24 @@ export const BottomDock = forwardRef<BottomDockHandle, BottomDockProps>(
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       detachWindowListeners();
 
-      const startFrac = computeDockFraction(e.clientX);
+      const startSlot = computeSlotAtX(e.clientX);
       pointerStateRef.current = {
         active: true,
         pointerId: e.pointerId,
         startX: e.clientX,
         startY: e.clientY,
-        startTime: Date.now(),
+        startSlotFrac: startSlot,
         scrubbing: false,
-        latestFraction: startFrac,
+        latestFraction: startSlot,
       };
 
       const onWinUp = (ev: PointerEvent) => {
         if (ev.pointerId !== pointerStateRef.current.pointerId) return;
-        finishPointerById(ev.pointerId, ev.clientX, false);
+        finishPointerById(ev.pointerId, false);
       };
       const onWinCancel = (ev: PointerEvent) => {
         if (ev.pointerId !== pointerStateRef.current.pointerId) return;
-        finishPointerById(ev.pointerId, ev.clientX, true);
+        finishPointerById(ev.pointerId, true);
       };
       window.addEventListener('pointerup', onWinUp);
       window.addEventListener('pointercancel', onWinCancel);
@@ -194,7 +193,7 @@ export const BottomDock = forwardRef<BottomDockHandle, BottomDockProps>(
           ps.pointerId = null;
           return;
         }
-        // Instant swipe on bottom dock (no long-press delay)
+        // Start sliding dock pill immediately without holding (no page change mid-slide)
         if (Math.abs(dx) > 8 && Math.abs(dx) >= Math.abs(dy)) {
           ps.scrubbing = true;
           try {
@@ -212,10 +211,17 @@ export const BottomDock = forwardRef<BottomDockHandle, BottomDockProps>(
         }
       }
 
-      const nextFrac = computeDockFraction(e.clientX);
-      ps.latestFraction = nextFrac;
-      applyVisualProgress(nextFrac, true, true);
-      onScrubProgress(nextFrac);
+      const { step } = getDockMetrics();
+      const rawFrac = ps.startSlotFrac + dx / step;
+      // Rubber-band softly beyond edges [0, 2]
+      const rubberFrac =
+        rawFrac < 0
+          ? rawFrac * 0.25
+          : rawFrac > 2
+          ? 2 + (rawFrac - 2) * 0.25
+          : rawFrac;
+      ps.latestFraction = Math.min(2, Math.max(0, rawFrac));
+      applyVisualProgress(rubberFrac, true, true);
     };
 
     return (
@@ -228,8 +234,8 @@ export const BottomDock = forwardRef<BottomDockHandle, BottomDockProps>(
           style={{ '--dock-progress': String(activeIdx) } as React.CSSProperties}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
-          onPointerUp={(e) => finishPointerById(e.pointerId, e.clientX, false)}
-          onPointerCancel={(e) => finishPointerById(e.pointerId, e.clientX, true)}
+          onPointerUp={(e) => finishPointerById(e.pointerId, false)}
+          onPointerCancel={(e) => finishPointerById(e.pointerId, true)}
           onContextMenu={(e) => e.preventDefault()}
         >
           {/* Sliding iOS Gloss Pill */}

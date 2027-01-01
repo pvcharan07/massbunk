@@ -8,7 +8,7 @@ import { BgThemeId, MarbleWaterBg, SavedWallpaper } from './components/MarbleWat
 import { MassBunkLogo } from './components/MassBunkLogo';
 import { ProfilePage } from './components/ProfilePage';
 import { SchedulePage } from './components/SchedulePage';
-import { PagerTab, TabPager, TabPagerHandle } from './components/TabPager';
+import { PagerTab, TabPager } from './components/TabPager';
 import { getOfficialTimetable } from './data/timetables';
 import { AttendanceStatus, SectionTimetable, StudentStore, TimetablePeriod } from './types';
 import {
@@ -49,7 +49,6 @@ export const App: React.FC = () => {
     Boolean(getAuthToken() && !getCachedMe())
   );
   const [tab, setTab] = useState<PagerTab>('home');
-  const tabPagerRef = useRef<TabPagerHandle | null>(null);
   const bottomDockRef = useRef<BottomDockHandle | null>(null);
   const [timetable, setTimetable] = useState<SectionTimetable>(() => {
     const cached = getAuthToken() ? getCachedMe() : null;
@@ -547,10 +546,6 @@ export const App: React.FC = () => {
     bottomDockRef.current?.setLiveProgress(progress);
   }, []);
 
-  const handleDockScrubProgress = useCallback((progress: number | null) => {
-    tabPagerRef.current?.setExternalProgress(progress);
-  }, []);
-
   const handleGoToSchedule = useCallback(() => setTab('schedule'), []);
   const handleGoToProfile = useCallback(() => setTab('profile'), []);
 
@@ -597,7 +592,6 @@ export const App: React.FC = () => {
       )}
 
       <TabPager
-        ref={tabPagerRef}
         activeTab={tab}
         onChangeTab={setTab}
         onLiveProgress={handlePageLiveProgress}
@@ -691,7 +685,6 @@ export const App: React.FC = () => {
         ref={bottomDockRef}
         activeTab={tab}
         onSelectTab={selectNavTab}
-        onScrubProgress={handleDockScrubProgress}
       />
     </div>
   );
