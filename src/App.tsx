@@ -42,6 +42,7 @@ export const App: React.FC = () => {
     const saved = localStorage.getItem('massbunk_theme_v3');
     return saved === 'light' ? 'light' : 'dark';
   });
+  const [realtimeLive, setRealtimeLive] = useState(false);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -77,6 +78,34 @@ export const App: React.FC = () => {
         .catch(() => setTimetable(getOfficialTimetable(store.profile.section)));
     }
   }, [store?.profile.section]);
+
+  // Real-time multi-device / cross-tab SSE subscription
+  useEffect(() => {
+    const token = getAuthToken();
+    if (!store || !token) {
+      setRealtimeLive(false);
+      return;
+    }
+
+    const es = new EventSource(`/api/events?token=${encodeURIComponent(token)}`);
+    es.addEventListener('connected', () => setRealtimeLive(true));
+    es.addEventListener('store_updated', () => {
+      apiFetchMe()
+        .then((fresh) => setStore(fresh))
+        .catch(() => {});
+    });
+    es.addEventListener('timetable_updated', () => {
+      apiLoadSectionTimetable(store.profile.section)
+        .then(setTimetable)
+        .catch(() => {});
+    });
+    es.onerror = () => setRealtimeLive(false);
+
+    return () => {
+      es.close();
+      setRealtimeLive(false);
+    };
+  }, [store?.profile.rollNumber, store?.profile.section]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -213,6 +242,15 @@ export const App: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {realtimeLive && (
+              <span
+                className="badge badge-present"
+                title="Connected in real time across devices"
+                style={{ fontSize: 10 }}
+              >
+                Live
+              </span>
+            )}
             <span className="badge badge-neutral mono">{store.profile.rollNumber}</span>
             {renderThemeButton()}
           </div>

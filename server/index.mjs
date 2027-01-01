@@ -236,6 +236,35 @@ const MIME_TYPES = {
   '.jpg': 'image/jpeg',
 };
 
+// Real-time SSE clients keyed by rollNumber
+const sseClients = new Map();
+
+function broadcastStudentUpdate(rollNumber, eventType = 'store_updated') {
+  const set = sseClients.get(rollNumber);
+  if (!set) return;
+  const payload = `event: ${eventType}\ndata: ${JSON.stringify({ ts: Date.now() })}\n\n`;
+  for (const clientRes of set) {
+    try {
+      clientRes.write(payload);
+    } catch {
+      set.delete(clientRes);
+    }
+  }
+}
+
+function broadcastTimetableUpdate(section) {
+  const payload = `event: timetable_updated\ndata: ${JSON.stringify({ section, ts: Date.now() })}\n\n`;
+  for (const set of sseClients.values()) {
+    for (const clientRes of set) {
+      try {
+        clientRes.write(payload);
+      } catch {
+        set.delete(clientRes);
+      }
+    }
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
@@ -251,7 +280,45 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (pathname === '/api/health' && req.method === 'GET') {
-      return sendJson(res, 200, { ok: true, database: 'sqlite' });
+      return sendJson(res, 200, { ok: true, database: 'sqlite', realtime: 'sse' }, req);
+    }
+
+    if (pathname === '/api/events' && req.method === 'GET') {
+      const token = url.searchParams.get('token') || '';
+      const row = token
+        ? db.prepare('SELECT roll_number, expires_at FROM sessions WHERE token = ?').get(token)
+        : null;
+      if (!row || new Date(row.expires_at).getTime() < Date.now()) {
+        return sendJson(res, 401, { error: 'Unauthorized' });
+      }
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache',
+        Connection: 'keep-alive',
+        'Access-Control-Allow-Origin': '*',
+      });
+      res.write(`event: connected\ndata: ${JSON.stringify({ rollNumber: row.roll_number })}\n\n`);
+
+      let set = sseClients.get(row.roll_number);
+      if (!set) {
+        set = new Set();
+        sseClients.set(row.roll_number, set);
+      }
+      set.add(res);
+
+      const keepAlive = setInterval(() => {
+        try {
+          res.write(': ping\n\n');
+        } catch {
+          clearInterval(keepAlive);
+        }
+      }, 25000);
+
+      req.on('close', () => {
+        clearInterval(keepAlive);
+        set.delete(res);
+      });
+      return;
     }
 
     if (pathname === '/api/auth/register' && req.method === 'POST') {
@@ -380,7 +447,8 @@ const server = http.createServer(async (req, res) => {
           'UPDATE students SET name = ?, section = ?, target_percentage = ?, last_working_day = ? WHERE roll_number = ?'
         ).run(nextName, nextSection, nextTarget, nextLastDay, auth.rollNumber);
 
-        return sendJson(res, 200, { store: buildStudentPayload(auth.rollNumber) });
+        broadcastStudentUpdate(auth.rollNumber);
+        return sendJson(res, 200, { store: buildStudentPayload(auth.rollNumber) }, req);
       }
 
       if (pathname === '/api/attendance' && req.method === 'PUT') {
@@ -432,7 +500,8 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 400, { error: 'Invalid status. Only present or absent is allowed.' });
         }
 
-        return sendJson(res, 200, { store: buildStudentPayload(auth.rollNumber) });
+        broadcastStudentUpdate(auth.rollNumber);
+        return sendJson(res, 200, { store: buildStudentPayload(auth.rollNumber) }, req);
       }
 
       if (pathname === '/api/attendance/submit' && req.method === 'POST') {
@@ -449,7 +518,8 @@ const server = http.createServer(async (req, res) => {
             'INSERT INTO day_submissions (roll_number, date_iso, submitted_at) VALUES (?, ?, ?)'
           ).run(auth.rollNumber, dateISO, new Date().toISOString());
         }
-        return sendJson(res, 200, { store: buildStudentPayload(auth.rollNumber) });
+        broadcastStudentUpdate(auth.rollNumber);
+        return sendJson(res, 200, { store: buildStudentPayload(auth.rollNumber) }, req);
       }
 
       if (pathname === '/api/attendance/undo-submit' && req.method === 'POST') {
@@ -470,7 +540,8 @@ const server = http.createServer(async (req, res) => {
           auth.rollNumber,
           dateISO
         );
-        return sendJson(res, 200, { store: buildStudentPayload(auth.rollNumber) });
+        broadcastStudentUpdate(auth.rollNumber);
+        return sendJson(res, 200, { store: buildStudentPayload(auth.rollNumber) }, req);
       }
 
       if (pathname === '/api/feedback' && req.method === 'POST') {
@@ -481,7 +552,8 @@ const server = http.createServer(async (req, res) => {
         db.prepare(
           'INSERT INTO feedback (id, roll_number, message, created_at) VALUES (?, ?, ?, ?)'
         ).run(id, auth.rollNumber, msg, new Date().toISOString());
-        return sendJson(res, 201, { store: buildStudentPayload(auth.rollNumber) });
+        broadcastStudentUpdate(auth.rollNumber);
+        return sendJson(res, 201, { store: buildStudentPayload(auth.rollNumber) }, req);
       }
 
       if (pathname.startsWith('/api/timetables/')) {
@@ -505,12 +577,14 @@ const server = http.createServer(async (req, res) => {
              VALUES (?, ?, ?)
              ON CONFLICT(section) DO UPDATE SET data_json = excluded.data_json, updated_at = excluded.updated_at`
           ).run(sec, JSON.stringify(tt), new Date().toISOString());
-          return sendJson(res, 200, { timetable: tt });
+          broadcastTimetableUpdate(sec);
+          return sendJson(res, 200, { timetable: tt }, req);
         }
 
         if (parts.length === 4 && parts[3] === 'reset' && req.method === 'POST') {
           db.prepare('DELETE FROM timetables WHERE section = ?').run(sec);
-          return sendJson(res, 200, { reset: true });
+          broadcastTimetableUpdate(sec);
+          return sendJson(res, 200, { reset: true }, req);
         }
       }
 
