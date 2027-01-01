@@ -198,15 +198,20 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     [timetable, semesterAttendance, profile.targetPercentage, todayISO, profile.lastWorkingDay]
   );
 
+  const userRecordedCount = useMemo(
+    () => Object.keys(attendance).length,
+    [attendance]
+  );
+
   const insights = useMemo(
     () =>
       generateMassBunkAiInsights(
         overall,
         subjectMatrix,
         profile.targetPercentage,
-        completedSem.recordedTotal
+        userRecordedCount
       ),
-    [overall, subjectMatrix, profile.targetPercentage, completedSem.recordedTotal]
+    [overall, subjectMatrix, profile.targetPercentage, userRecordedCount]
   );
 
   const heatmap = useMemo(() => {
@@ -832,7 +837,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             </h3>
             <span className="badge badge-neutral mono">Target: {profile.targetPercentage}%</span>
           </div>
-          {completedSem.recordedTotal === 0 ? (
+          {userRecordedCount === 0 ? (
             <div className="alert alert-info">
               <Clock size={16} />
               <span>Projections will appear once your first classes are marked on Schedule.</span>
@@ -1342,7 +1347,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               <RefreshCw size={13} /> Refresh
             </button>
           </div>
-          {!overall.hasData || completedSem.recordedTotal === 0 ? (
+          {!overall.hasData || userRecordedCount === 0 ? (
             <div className="alert alert-info">
               <span>No attendance records yet. Mark classes on Schedule to populate your 18-week heatmap.</span>
             </div>
