@@ -861,6 +861,8 @@ h1, h2, h3 {
 }
 
 .container {
+  position: relative;
+  z-index: 1;
   max-width: 1120px;
   width: 100%;
   margin: 0 auto;

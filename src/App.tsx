@@ -553,7 +553,7 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      <main style={{ flex: 1 }}>
+      <main style={{ flex: 1, position: 'relative', zIndex: 1 }}>
         {tab === 'home' && (
           <HomeDashboard
             store={store}
