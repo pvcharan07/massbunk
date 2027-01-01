@@ -12,6 +12,7 @@ import {
   apiFetchMe,
   apiLoadSectionTimetable,
   apiLogout,
+  apiMarkAllPresent,
   apiMarkAttendance,
   apiSendFeedback,
   apiSubmitDay,
@@ -188,6 +189,41 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleMarkAllPresent = async (periods: TimetablePeriod[], dateISO: string) => {
+    if (!store || periods.length === 0) return;
+    const prevStore = store;
+    const nowISO = new Date().toISOString();
+    const nextAttendance = { ...store.attendance };
+    for (const p of periods) {
+      nextAttendance[`${dateISO}::${p.id}`] = {
+        status: 'present',
+        updatedAt: nowISO,
+        subjectCode: p.subjectCode,
+        abbr: p.abbr,
+        subjectName: p.subjectName,
+      };
+    }
+    const optimisticStore: StudentStore = {
+      ...store,
+      attendance: nextAttendance,
+    };
+    lastMutationAtRef.current = Date.now();
+    setCachedMe(optimisticStore);
+    setStore(optimisticStore);
+    showToast(`Marked all ${periods.length} classes Present for ${dateISO}. Click Submit to confirm.`);
+
+    try {
+      const updated = await apiMarkAllPresent(periods, dateISO);
+      lastMutationAtRef.current = Date.now();
+      setCachedMe(updated);
+      setStore(updated);
+    } catch (err) {
+      setCachedMe(prevStore);
+      setStore(prevStore);
+      showToast(err instanceof Error ? err.message : 'Failed to mark all Present');
+    }
+  };
+
   const handleSendFeedback = async (message: string) => {
     if (!store) return;
     lastMutationAtRef.current = Date.now();
@@ -213,23 +249,44 @@ export const App: React.FC = () => {
     showToast('Profile settings saved');
   };
 
-  const handleSubmitDay = async (dateISO: string) => {
+  const handleSubmitDay = async (
+    dateISO: string,
+    records: Array<{
+      periodId: string;
+      status: 'present' | 'absent';
+      subjectCode: string;
+      abbr: string;
+      subjectName: string;
+    }>
+  ) => {
     if (!store) return;
     const prevStore = store;
+    const nowISO = new Date().toISOString();
+    const nextAttendance = { ...store.attendance };
+    for (const rec of records) {
+      nextAttendance[`${dateISO}::${rec.periodId}`] = {
+        status: rec.status,
+        updatedAt: nowISO,
+        subjectCode: rec.subjectCode,
+        abbr: rec.abbr,
+        subjectName: rec.subjectName,
+      };
+    }
     const optimisticStore: StudentStore = {
       ...store,
+      attendance: nextAttendance,
       submissions: {
         ...store.submissions,
-        [dateISO]: new Date().toISOString(),
+        [dateISO]: nowISO,
       },
     };
     lastMutationAtRef.current = Date.now();
     setCachedMe(optimisticStore);
     setStore(optimisticStore);
-    showToast(`Submitted attendance for ${dateISO}. Undo available for 24 hours.`);
+    showToast(`Submitted ${dateISO} & added to real attendance! Undo available for 1 day.`);
 
     try {
-      const updated = await apiSubmitDay(dateISO);
+      const updated = await apiSubmitDay(dateISO, records);
       lastMutationAtRef.current = Date.now();
       setCachedMe(updated);
       setStore(updated);
@@ -377,6 +434,7 @@ export const App: React.FC = () => {
             store={store}
             timetable={timetable}
             onMarkAttendance={handleMarkAttendance}
+            onMarkAllPresent={handleMarkAllPresent}
             onSubmitDay={handleSubmitDay}
             onUndoSubmitDay={handleUndoSubmitDay}
             onUpdateTimetable={handleUpdateTimetable}

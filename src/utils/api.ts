@@ -157,10 +157,39 @@ export async function apiMarkAttendance(
   return res.store;
 }
 
-export async function apiSubmitDay(dateISO: string): Promise<StudentStore> {
+export async function apiMarkAllPresent(
+  periods: TimetablePeriod[],
+  dateISO: string
+): Promise<StudentStore> {
+  const res = await apiFetch<{ store: StudentStore }>('/api/attendance/batch', {
+    method: 'PUT',
+    body: JSON.stringify({
+      dateISO,
+      records: periods.map((p) => ({
+        periodId: p.id,
+        status: 'present',
+        subjectCode: p.subjectCode,
+        abbr: p.abbr,
+        subjectName: p.subjectName,
+      })),
+    }),
+  });
+  return res.store;
+}
+
+export async function apiSubmitDay(
+  dateISO: string,
+  records?: Array<{
+    periodId: string;
+    status: 'present' | 'absent';
+    subjectCode: string;
+    abbr: string;
+    subjectName: string;
+  }>
+): Promise<StudentStore> {
   const res = await apiFetch<{ store: StudentStore }>('/api/attendance/submit', {
     method: 'POST',
-    body: JSON.stringify({ dateISO }),
+    body: JSON.stringify({ dateISO, records }),
   });
   return res.store;
 }

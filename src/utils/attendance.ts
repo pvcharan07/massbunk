@@ -121,24 +121,25 @@ export function buildEffectiveSemesterAttendance(
   return effective;
 }
 
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
 export function getDaySubmissionLockState(
   submittedAtISO: string | undefined,
-  dateISO: string,
+  _dateISO: string,
   now: Date = new Date()
 ): { isSubmitted: boolean; canUndo: boolean; remainingMs: number } {
   if (!submittedAtISO) {
     return { isSubmitted: false, canUndo: false, remainingMs: 0 };
   }
-  const todayISO = toLocalDateISO(now);
-  const canUndo = dateISO === todayISO;
-  let remainingMs = 0;
-  if (canUndo) {
-    const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
-    remainingMs = Math.max(0, nextMidnight.getTime() - now.getTime());
+  const submittedMs = Date.parse(submittedAtISO);
+  if (!Number.isFinite(submittedMs)) {
+    return { isSubmitted: true, canUndo: false, remainingMs: 0 };
   }
+  const elapsed = Math.max(0, now.getTime() - submittedMs);
+  const remainingMs = Math.max(0, ONE_DAY_MS - elapsed);
   return {
     isSubmitted: true,
-    canUndo,
+    canUndo: elapsed < ONE_DAY_MS,
     remainingMs,
   };
 }
@@ -422,10 +423,15 @@ export function getEffectivePeriodStatus(
   if (rec) {
     return { status: rec.status, isDefault: false };
   }
+  const live = getPeriodLiveState(dateISO, period.startTime, period.endTime, now);
+  // Upcoming future dates are never auto-marked absent or auto-present
+  if (live === 'future_day') {
+    return { status: 'pending', isDefault: false };
+  }
   if (isAlwaysPresentPeriod(period)) {
     return { status: 'present', isDefault: true };
   }
-  const live = getPeriodLiveState(dateISO, period.startTime, period.endTime, now);
+  // Never auto-absent upcoming or currently running classes
   if (live === 'past_day' || live === 'ended') {
     return { status: 'absent', isDefault: true };
   }

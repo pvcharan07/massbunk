@@ -40,7 +40,17 @@ interface SchedulePageProps {
   store: StudentStore;
   timetable: SectionTimetable;
   onMarkAttendance: (period: TimetablePeriod, dateISO: string, status: AttendanceStatus) => void;
-  onSubmitDay: (dateISO: string) => void;
+  onMarkAllPresent: (periods: TimetablePeriod[], dateISO: string) => void;
+  onSubmitDay: (
+    dateISO: string,
+    records: Array<{
+      periodId: string;
+      status: 'present' | 'absent';
+      subjectCode: string;
+      abbr: string;
+      subjectName: string;
+    }>
+  ) => void;
   onUndoSubmitDay: (dateISO: string) => void;
   onUpdateTimetable: (updated: SectionTimetable) => void;
 }
@@ -49,6 +59,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
   store,
   timetable,
   onMarkAttendance,
+  onMarkAllPresent,
   onSubmitDay,
   onUndoSubmitDay,
   onUpdateTimetable,
@@ -98,6 +109,23 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
     scheduledPeriods.every(
       (p) => getEffectivePeriodStatus(store.attendance, selectedDateISO, p, now).status !== 'pending'
     );
+  const allPresentSelectedDay =
+    scheduledPeriods.length > 0 &&
+    scheduledPeriods.every(
+      (p) => getEffectivePeriodStatus(store.attendance, selectedDateISO, p, now).status === 'present'
+    );
+  const dayCounts = scheduledPeriods.reduce(
+    (acc, p) => {
+      const st = getEffectivePeriodStatus(store.attendance, selectedDateISO, p, now).status;
+      if (st === 'present') acc.present += 1;
+      else if (st === 'absent') acc.absent += 1;
+      else acc.pending += 1;
+      return acc;
+    },
+    { present: 0, absent: 0, pending: 0 }
+  );
+  const undoHoursLeft = Math.floor(submissionState.remainingMs / (1000 * 60 * 60));
+  const undoMinsLeft = Math.ceil((submissionState.remainingMs % (1000 * 60 * 60)) / (1000 * 60));
   const hasSavedDraftForSelectedDay = scheduledPeriods.some(
     (p) => Boolean(store.attendance[attendanceKey(selectedDateISO, p.id)])
   );
@@ -243,8 +271,8 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
             </span>
           )}
           {status === 'pending' && (
-            <span className="badge badge-pending">
-              <Clock size={13} /> Pending
+            <span className={isFutureDate ? 'badge badge-neutral' : 'badge badge-pending'}>
+              <Clock size={13} /> {isFutureDate ? 'Upcoming' : 'Pending'}
             </span>
           )}
 
@@ -378,23 +406,21 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
               <h3 className="card-title">{formatDisplayDate(selectedDateISO)}</h3>
               <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
                 {isFutureDate
-                  ? 'Future date — attendance editing is locked until this date arrives.'
+                  ? 'Upcoming date — classes are scheduled only (never auto-absent).'
                   : submissionState.isSubmitted
                   ? submissionState.canUndo
-                    ? `Submitted & locked. You can Undo Submit today before midnight (${Math.ceil(
-                        submissionState.remainingMs / (1000 * 60)
-                      )}m left).`
-                    : 'Next day has started — submitted attendance is permanently locked.'
-                  : 'Select Present or Absent for every class below, then click Submit Day Attendance.'}
+                    ? `Submitted & added to real attendance. Undo available for up to 1 day (${undoHoursLeft}h ${undoMinsLeft}m left).`
+                    : '1-day undo window ended — submitted attendance is permanently locked.'
+                  : 'Use All Present or mark each class, then click Submit Day Attendance.'}
               </div>
             </div>
             {isFutureDate ? (
-              <span className="badge badge-pending">
-                <Lock size={12} /> Future Date Locked
+              <span className="badge badge-neutral">
+                <Lock size={12} /> Upcoming Date
               </span>
             ) : submissionState.isSubmitted ? (
               <span className="badge badge-present">
-                <Lock size={12} /> {submissionState.canUndo ? 'Submitted (Undo Today)' : 'Locked (Next Day)'}
+                <Lock size={12} /> {submissionState.canUndo ? 'Submitted (Undo 1 Day)' : 'Locked'}
               </span>
             ) : hasSavedDraftForSelectedDay ? (
               <span className="badge badge-primary">
@@ -409,6 +435,35 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {!isFutureDate && !submissionState.isSubmitted && (
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 8,
+                    padding: '10px 12px',
+                    borderRadius: 12,
+                    background: 'var(--surface-muted)',
+                    border: '1px solid var(--border)',
+                  }}
+                >
+                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    {dayCounts.present} Present · {dayCounts.absent} Absent · {dayCounts.pending} Pending
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-present"
+                    disabled={allPresentSelectedDay}
+                    onClick={() => onMarkAllPresent(scheduledPeriods, selectedDateISO)}
+                  >
+                    <CheckCircle2 size={14} />{' '}
+                    {allPresentSelectedDay ? 'All Marked Present' : 'All Present'}
+                  </button>
+                </div>
+              )}
+
               {morningPeriods.map(renderPeriodRow)}
               <div
                 style={{
@@ -455,7 +510,26 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                         type="button"
                         className="btn btn-primary"
                         disabled={!allMarkedForSelectedDay}
-                        onClick={() => onSubmitDay(selectedDateISO)}
+                        onClick={() => {
+                          const records = scheduledPeriods.map((p) => {
+                            const eff = getEffectivePeriodStatus(
+                              store.attendance,
+                              selectedDateISO,
+                              p,
+                              now
+                            );
+                            return {
+                              periodId: p.id,
+                              status: (eff.status === 'present' ? 'present' : 'absent') as
+                                | 'present'
+                                | 'absent',
+                              subjectCode: p.subjectCode,
+                              abbr: p.abbr,
+                              subjectName: p.subjectName,
+                            };
+                          });
+                          onSubmitDay(selectedDateISO, records);
+                        }}
                       >
                         <Send size={14} /> Submit Day Attendance
                       </button>
@@ -463,7 +537,8 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                   ) : submissionState.canUndo ? (
                     <>
                       <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                        Submitted. Changes locked — click Undo Submit today before midnight to edit.
+                        Submitted &amp; added to real attendance. Undo available for {undoHoursLeft}h{' '}
+                        {undoMinsLeft}m (up to 1 day).
                       </span>
                       <button
                         type="button"
@@ -475,7 +550,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                     </>
                   ) : (
                     <span style={{ fontSize: 12, color: 'var(--rose)', fontWeight: 600 }}>
-                      Next day has started. This submitted day&apos;s attendance is permanently locked.
+                      1-day undo window ended. This submitted day&apos;s attendance is permanently locked.
                     </span>
                   )}
                 </div>

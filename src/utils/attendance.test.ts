@@ -277,16 +277,42 @@ describe('Timetables & attendance math', () => {
     expect(decOnly.attendedPeriods).toBe(1); // SPORTS (Tue)
   });
 
-  it('locks submitted attendance as soon as the next day starts', () => {
-    const sameDayLate = new Date(2026, 11, 31, 23, 55); // Dec 31 11:55 PM
-    const sameDayState = getDaySubmissionLockState('2026-12-31T23:50:00Z', '2026-12-31', sameDayLate);
-    expect(sameDayState.isSubmitted).toBe(true);
-    expect(sameDayState.canUndo).toBe(true);
+  it('allows undo for up to 1 day (24 hours) after submission and locks permanently afterward', () => {
+    const submittedAt = '2026-12-31T14:00:00.000Z';
+    const withinOneDay = new Date('2027-01-01T13:30:00.000Z'); // 23h 30m later
+    const activeUndoState = getDaySubmissionLockState(submittedAt, '2026-12-31', withinOneDay);
+    expect(activeUndoState.isSubmitted).toBe(true);
+    expect(activeUndoState.canUndo).toBe(true);
+    expect(activeUndoState.remainingMs).toBeGreaterThan(0);
 
-    const nextDayEarly = new Date(2027, 0, 1, 0, 1); // Jan 1 12:01 AM
-    const nextDayState = getDaySubmissionLockState('2026-12-31T23:50:00Z', '2026-12-31', nextDayEarly);
-    expect(nextDayState.isSubmitted).toBe(true);
-    expect(nextDayState.canUndo).toBe(false);
+    const afterOneDay = new Date('2027-01-01T14:05:00.000Z'); // 24h 5m later
+    const expiredUndoState = getDaySubmissionLockState(submittedAt, '2026-12-31', afterOneDay);
+    expect(expiredUndoState.isSubmitted).toBe(true);
+    expect(expiredUndoState.canUndo).toBe(false);
+    expect(expiredUndoState.remainingMs).toBe(0);
+  });
+
+  it('never marks upcoming or future classes as auto-absent', () => {
+    const ttB = getOfficialTimetable('B');
+    const p1 = ttB.days.MON[0]; // 09:10 AM - 10:00 AM
+    const p7 = ttB.days.MON[6]; // 03:00 PM - 03:50 PM
+    const morningBeforeP7 = new Date(2026, 11, 31, 9, 30); // Dec 31 09:30 AM
+
+    // Upcoming period later today stays pending, never auto-absent
+    expect(getEffectivePeriodStatus({}, '2026-12-31', p7, morningBeforeP7)).toEqual({
+      status: 'pending',
+      isDefault: false,
+    });
+    // Future date stays pending, even for P1 or SPORTS/LIB
+    expect(getEffectivePeriodStatus({}, '2027-01-02', p1, morningBeforeP7)).toEqual({
+      status: 'pending',
+      isDefault: false,
+    });
+    const lib = ttB.days.MON[3];
+    expect(getEffectivePeriodStatus({}, '2027-01-02', lib, morningBeforeP7)).toEqual({
+      status: 'pending',
+      isDefault: false,
+    });
   });
 
   it('defaults completed unmarked classes to absent while allowing explicit changes', () => {

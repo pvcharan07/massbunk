@@ -276,7 +276,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     }
 
     return days;
-  }, [attendance, timetable, semesterStartISO, profile.lastWorkingDay, todayISO, historyFilter, historyDateSearch]);
+  }, [attendance, timetable, semesterStartISO, profile.lastWorkingDay, todayISO, historyFilter, historyDateSearch, now]);
 
   useEffect(() => {
     if (

@@ -195,10 +195,13 @@ function readBody(req) {
 }
 
 function toLocalDateISO(d = new Date()) {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  // Always evaluate campus date in IST (Asia/Kolkata) so UTC servers (e.g. Render) never drift
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
 }
 
 const MIME_TYPES = {
@@ -619,11 +622,12 @@ const server = http.createServer(async (req, res) => {
           dateISO
         );
         if (existingSub) {
+          const subMs = Date.parse(existingSub.submitted_at);
+          const expired = Number.isFinite(subMs) && Date.now() - subMs >= 24 * 60 * 60 * 1000;
           return sendJson(res, 403, {
-            error:
-              dateISO < toLocalDateISO()
-                ? 'Next day has started — submitted attendance for previous days is permanently locked.'
-                : 'This day is already submitted. Click Undo Submit today before midnight to make changes.',
+            error: expired
+              ? '1-day undo window has expired — submitted attendance is permanently locked.'
+              : 'This day is already submitted. Click Undo Submit (available up to 1 day) to make changes.',
           });
         }
 
@@ -654,12 +658,94 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { store: await buildStudentPayload(auth.rollNumber) }, req);
       }
 
+      if (pathname === '/api/attendance/batch' && req.method === 'PUT') {
+        const body = await readBody(req);
+        const dateISO = String(body.dateISO || '').slice(0, 10);
+        const records = Array.isArray(body.records) ? body.records : [];
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO) || records.length === 0) {
+          return sendJson(res, 400, { error: 'Invalid dateISO or records.' });
+        }
+        if (dateISO > toLocalDateISO()) {
+          return sendJson(res, 400, { error: 'Future dates cannot be edited.' });
+        }
+
+        const existingSub = await db.get(
+          'SELECT submitted_at FROM day_submissions WHERE roll_number = ? AND date_iso = ?',
+          auth.rollNumber,
+          dateISO
+        );
+        if (existingSub) {
+          const subMs = Date.parse(existingSub.submitted_at);
+          const expired = Number.isFinite(subMs) && Date.now() - subMs >= 24 * 60 * 60 * 1000;
+          return sendJson(res, 403, {
+            error: expired
+              ? '1-day undo window has expired — submitted attendance is permanently locked.'
+              : 'This day is already submitted. Click Undo Submit (available up to 1 day) to make changes.',
+          });
+        }
+
+        const nowISO = new Date().toISOString();
+        for (const rec of records) {
+          const periodId = String(rec.periodId || '');
+          const status = rec.status === 'present' || rec.status === 'absent' ? rec.status : null;
+          if (!periodId || !status) continue;
+          await db.run(
+            `INSERT INTO attendance (roll_number, date_iso, period_id, status, subject_code, abbr, subject_name, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(roll_number, date_iso, period_id) DO UPDATE SET
+               status = EXCLUDED.status,
+               subject_code = EXCLUDED.subject_code,
+               abbr = EXCLUDED.abbr,
+               subject_name = EXCLUDED.subject_name,
+               updated_at = EXCLUDED.updated_at`,
+            auth.rollNumber,
+            dateISO,
+            periodId,
+            status,
+            String(rec.subjectCode || ''),
+            String(rec.abbr || ''),
+            String(rec.subjectName || ''),
+            nowISO
+          );
+        }
+
+        broadcastStudentUpdate(auth.rollNumber);
+        return sendJson(res, 200, { store: await buildStudentPayload(auth.rollNumber) }, req);
+      }
+
       if (pathname === '/api/attendance/submit' && req.method === 'POST') {
         const body = await readBody(req);
         const dateISO = String(body.dateISO || '').slice(0, 10);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO) || dateISO > toLocalDateISO()) {
           return sendJson(res, 400, { error: 'Invalid dateISO for submission.' });
         }
+
+        const records = Array.isArray(body.records) ? body.records : [];
+        const nowISO = new Date().toISOString();
+        for (const rec of records) {
+          const periodId = String(rec.periodId || '');
+          const status = rec.status === 'present' || rec.status === 'absent' ? rec.status : null;
+          if (!periodId || !status) continue;
+          await db.run(
+            `INSERT INTO attendance (roll_number, date_iso, period_id, status, subject_code, abbr, subject_name, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(roll_number, date_iso, period_id) DO UPDATE SET
+               status = EXCLUDED.status,
+               subject_code = EXCLUDED.subject_code,
+               abbr = EXCLUDED.abbr,
+               subject_name = EXCLUDED.subject_name,
+               updated_at = EXCLUDED.updated_at`,
+            auth.rollNumber,
+            dateISO,
+            periodId,
+            status,
+            String(rec.subjectCode || ''),
+            String(rec.abbr || ''),
+            String(rec.subjectName || ''),
+            nowISO
+          );
+        }
+
         const already = await db.get(
           'SELECT submitted_at FROM day_submissions WHERE roll_number = ? AND date_iso = ?',
           auth.rollNumber,
@@ -670,7 +756,7 @@ const server = http.createServer(async (req, res) => {
             'INSERT INTO day_submissions (roll_number, date_iso, submitted_at) VALUES (?, ?, ?)',
             auth.rollNumber,
             dateISO,
-            new Date().toISOString()
+            nowISO
           );
         }
         broadcastStudentUpdate(auth.rollNumber);
@@ -688,9 +774,10 @@ const server = http.createServer(async (req, res) => {
         if (!existing) {
           return sendJson(res, 404, { error: 'No submission found for this date.' });
         }
-        if (dateISO < toLocalDateISO()) {
+        const submittedMs = Date.parse(existing.submitted_at);
+        if (Number.isFinite(submittedMs) && Date.now() - submittedMs >= 24 * 60 * 60 * 1000) {
           return sendJson(res, 403, {
-            error: 'Next day has started — submitted attendance is permanently locked.',
+            error: '1-day undo window has expired — submitted attendance is permanently locked.',
           });
         }
         await db.run(
