@@ -153,7 +153,7 @@ export const WeeklyTimetableGrid: React.FC<WeeklyTimetableGridProps> = React.mem
                 <tr
                   key={day}
                   style={{
-                    background: isToday ? 'rgba(79, 70, 229, 0.04)' : 'transparent',
+                    background: isToday ? 'var(--primary-soft)' : 'transparent',
                   }}
                 >
                   <td
