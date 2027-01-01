@@ -13,6 +13,7 @@ import {
   apiLoadSectionTimetable,
   apiLogout,
   apiMarkAllPeriods,
+  apiMarkAdminMessagesRead,
   apiMarkAttendance,
   apiSendFeedback,
   apiSubmitDay,
@@ -360,7 +361,15 @@ export const App: React.FC = () => {
     const updated = await apiSendFeedback(message);
     setCachedMe(updated);
     setStore(updated);
-    showToast('Feedback saved!');
+    showToast('Feedback sent to Admin!');
+  };
+
+  const handleMarkMessagesRead = async () => {
+    if (!store) return;
+    lastMutationAtRef.current = Date.now();
+    const updated = await apiMarkAdminMessagesRead();
+    setCachedMe(updated);
+    setStore(updated);
   };
 
   const handleUpdateProfile = async (patch: Partial<StudentStore['profile']>) => {
@@ -559,6 +568,7 @@ export const App: React.FC = () => {
             store={store}
             timetable={timetable}
             onSendFeedback={handleSendFeedback}
+            onMarkMessagesRead={handleMarkMessagesRead}
             onGoToSchedule={() => setTab('schedule')}
             onGoToProfile={() => setTab('profile')}
           />

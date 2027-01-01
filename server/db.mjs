@@ -42,6 +42,17 @@ const SCHEMA_STATEMENTS = [
     id TEXT PRIMARY KEY,
     roll_number TEXT NOT NULL,
     message TEXT NOT NULL,
+    admin_reply TEXT,
+    admin_replied_at TEXT,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (roll_number) REFERENCES students(roll_number) ON DELETE CASCADE
+  )`,
+  `CREATE TABLE IF NOT EXISTS admin_messages (
+    id TEXT PRIMARY KEY,
+    roll_number TEXT NOT NULL,
+    feedback_id TEXT,
+    message TEXT NOT NULL,
+    is_read INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     FOREIGN KEY (roll_number) REFERENCES students(roll_number) ON DELETE CASCADE
   )`,
@@ -112,6 +123,8 @@ export async function initDb() {
     for (const stmt of SCHEMA_STATEMENTS) {
       await pool.query(stmt);
     }
+    await pool.query('ALTER TABLE feedback ADD COLUMN IF NOT EXISTS admin_reply TEXT');
+    await pool.query('ALTER TABLE feedback ADD COLUMN IF NOT EXISTS admin_replied_at TEXT');
     await pool.query(
       "UPDATE students SET last_working_day = '2027-03-31' WHERE last_working_day = '2026-11-11'"
     );
@@ -125,6 +138,13 @@ export async function initDb() {
   sqliteDb.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   for (const stmt of SCHEMA_STATEMENTS) {
     sqliteDb.exec(stmt);
+  }
+  const fbCols = sqliteDb.prepare('PRAGMA table_info(feedback)').all().map((c) => c.name);
+  if (!fbCols.includes('admin_reply')) {
+    sqliteDb.exec('ALTER TABLE feedback ADD COLUMN admin_reply TEXT');
+  }
+  if (!fbCols.includes('admin_replied_at')) {
+    sqliteDb.exec('ALTER TABLE feedback ADD COLUMN admin_replied_at TEXT');
   }
   sqliteDb
     .prepare("UPDATE students SET last_working_day = '2027-03-31' WHERE last_working_day = '2026-11-11'")

@@ -694,6 +694,15 @@ button {
   font-style: normal;
 }
 
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 .card,
 .top-bar,
 .bottom-nav-inner,
@@ -1612,6 +1621,24 @@ h1, h2, h3 {
 }
 
 /* =========================================================
+   CUSTOM WALLPAPER CONTRAST FALLBACK (EVEN WHEN iOS GLASS OFF)
+   Ensures standalone headings outside cards adapt to photo brightness
+   ========================================================= */
+:root[data-wallpaper='custom'][data-wallpaper-tone='dark'] .container > div > h1,
+:root[data-wallpaper='custom'][data-wallpaper-tone='dark'] .container > div > h2,
+:root[data-wallpaper='custom'][data-wallpaper-tone='dark'] .container > div > div:not(.card):not(.alert) {
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.58);
+}
+
+:root[data-wallpaper='custom'][data-wallpaper-tone='light'] .container > div > h1,
+:root[data-wallpaper='custom'][data-wallpaper-tone='light'] .container > div > h2,
+:root[data-wallpaper='custom'][data-wallpaper-tone='light'] .container > div > div:not(.card):not(.alert) {
+  color: #0f172a;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.82);
+}
+
+/* =========================================================
    INDEPENDENT iOS LIQUID GLASS EFFECT (Opt-in via Toggle)
    Adapts glass surfaces, marble veins, AND font/text colors dynamically to:
    - Any of the 8 animated themes (Dark or Light)
@@ -1675,9 +1702,13 @@ h1, h2, h3 {
 :root[data-ios-glass='on'] .top-bar,
 :root[data-ios-glass='on'] .card,
 :root[data-ios-glass='on'] .bottom-nav-inner,
-:root[data-ios-glass='on'] .btn:not(.btn-primary),
+:root[data-ios-glass='on'] .btn:not(.btn-primary):not(.btn-present):not(.btn-absent),
 :root[data-ios-glass='on'] .badge {
   text-shadow: var(--glass-text-shadow, none);
+}
+
+:root[data-ios-glass='on'] .card-title {
+  color: var(--text);
 }
 
 :root[data-ios-glass='on'] .top-bar {
@@ -1739,10 +1770,15 @@ h1, h2, h3 {
 }
 
 :root[data-ios-glass='on'] .nav-item.active {
+  background:
+    linear-gradient(125deg, transparent 20%, var(--marble-vein) 36%, transparent 52%),
+    var(--badge-primary-bg);
   color: var(--badge-primary-text);
+  border-color: var(--border-strong);
 }
 
-:root[data-ios-glass='on'] .btn {
+/* Exclude semantic primary & attendance action buttons from generic neutral glass override */
+:root[data-ios-glass='on'] .btn:not(.btn-primary):not(.btn-present):not(.btn-absent) {
   background:
     linear-gradient(124deg, transparent 18%, var(--marble-vein, rgba(255, 255, 255, 0.2)) 34%, transparent 50%),
     linear-gradient(145deg, rgba(255, 255, 255, 0.16), var(--primary-soft));
@@ -1753,8 +1789,8 @@ h1, h2, h3 {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.34);
 }
 
-:root[data-ios-glass='on'][data-theme='light']:not([data-wallpaper-tone='dark']) .btn,
-:root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .btn {
+:root[data-ios-glass='on'][data-theme='light']:not([data-wallpaper-tone='dark']) .btn:not(.btn-primary):not(.btn-present):not(.btn-absent),
+:root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .btn:not(.btn-primary):not(.btn-present):not(.btn-absent) {
   background:
     linear-gradient(124deg, transparent 18%, rgba(255, 255, 255, 0.72) 34%, transparent 50%),
     linear-gradient(145deg, rgba(255, 255, 255, 0.68), var(--primary-soft));
@@ -1765,21 +1801,36 @@ h1, h2, h3 {
 
 :root[data-ios-glass='on'] .btn-primary {
   background:
-    linear-gradient(122deg, transparent 20%, rgba(255, 255, 255, 0.34) 35%, transparent 48%),
+    radial-gradient(circle at 22% 18%, rgba(255, 255, 255, 0.45), transparent 48%),
+    linear-gradient(122deg, transparent 20%, rgba(255, 255, 255, 0.3) 35%, transparent 48%),
     var(--btn-primary-bg);
   color: var(--btn-primary-text);
   border-color: var(--btn-primary-border, rgba(255, 255, 255, 0.62));
+  box-shadow: var(--btn-primary-shadow);
+  text-shadow: none;
+}
+
+:root[data-ios-glass='on'] .btn-present {
+  backdrop-filter: blur(14px) saturate(165%);
+  -webkit-backdrop-filter: blur(14px) saturate(165%);
+}
+
+:root[data-ios-glass='on'] .btn-absent {
+  backdrop-filter: blur(14px) saturate(165%);
+  -webkit-backdrop-filter: blur(14px) saturate(165%);
 }
 
 :root[data-ios-glass='on'] .btn-present.active {
-  background: linear-gradient(135deg, rgba(110, 231, 183, 0.9), rgba(16, 185, 129, 0.88));
+  background: linear-gradient(135deg, rgba(110, 231, 183, 0.92), rgba(16, 185, 129, 0.9));
   color: #04130d;
+  border-color: #6ee7b7;
   text-shadow: none;
 }
 
 :root[data-ios-glass='on'] .btn-absent.active {
-  background: linear-gradient(135deg, rgba(253, 164, 175, 0.9), rgba(244, 63, 94, 0.88));
+  background: linear-gradient(135deg, rgba(253, 164, 175, 0.92), rgba(244, 63, 94, 0.9));
   color: #ffffff;
+  border-color: #fda4af;
   text-shadow: none;
 }
 
@@ -1795,20 +1846,57 @@ h1, h2, h3 {
   border-color: var(--border-strong, rgba(255, 255, 255, 0.24));
 }
 
+:root[data-ios-glass='on'] .badge-neutral {
+  color: var(--text);
+}
+
+:root[data-ios-glass='on'] .badge-primary {
+  color: var(--badge-primary-text);
+}
+
+:root[data-ios-glass='on'] .alert-info {
+  color: var(--badge-primary-text);
+}
+
+:root[data-ios-glass='on'] .calendar-day.selected {
+  background:
+    radial-gradient(circle at 25% 20%, rgba(255, 255, 255, 0.45), transparent 50%),
+    linear-gradient(122deg, transparent 20%, rgba(255, 255, 255, 0.26) 35%, transparent 48%),
+    var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  border-color: var(--btn-primary-border);
+  text-shadow: none;
+}
+
 :root[data-ios-glass='on'][data-theme='light']:not([data-wallpaper-tone='dark']) .input,
 :root[data-ios-glass='on'][data-theme='light']:not([data-wallpaper-tone='dark']) .select,
 :root[data-ios-glass='on'][data-theme='light']:not([data-wallpaper-tone='dark']) .textarea,
-:root[data-ios-glass='on'][data-theme='light']:not([data-wallpaper-tone='dark']) .calendar-day,
+:root[data-ios-glass='on'][data-theme='light']:not([data-wallpaper-tone='dark']) .calendar-day:not(.selected),
 :root[data-ios-glass='on'][data-theme='light']:not([data-wallpaper-tone='dark']) .badge,
 :root[data-ios-glass='on'][data-theme='light']:not([data-wallpaper-tone='dark']) .alert,
 :root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .input,
 :root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .select,
 :root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .textarea,
-:root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .calendar-day,
+:root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .calendar-day:not(.selected),
 :root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .badge,
 :root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .alert {
   background-color: rgba(255, 255, 255, 0.62);
   border-color: rgba(255, 255, 255, 0.8);
+}
+
+:root[data-ios-glass='on'][data-theme='light']:not([data-wallpaper-tone='dark']) .alert-warn,
+:root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .alert-warn {
+  color: #78350f;
+}
+
+:root[data-ios-glass='on'][data-theme='light']:not([data-wallpaper-tone='dark']) .alert-success,
+:root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .alert-success {
+  color: #064e3b;
+}
+
+:root[data-ios-glass='on'][data-theme='light']:not([data-wallpaper-tone='dark']) .alert-error,
+:root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .alert-error {
+  color: #881337;
 }
 
 :root[data-ios-glass='on'] .toast,

@@ -123,17 +123,21 @@ async function buildStudentPayload(rollNumber) {
   );
   if (!student) return null;
 
-  const [attRows, feedbackRows, subRows] = await Promise.all([
+  const [attRows, feedbackRows, subRows, adminMsgRows] = await Promise.all([
     db.all(
       'SELECT date_iso, period_id, status, subject_code, abbr, subject_name, updated_at FROM attendance WHERE roll_number = ?',
       rollNumber
     ),
     db.all(
-      'SELECT id, roll_number, message, created_at FROM feedback WHERE roll_number = ? ORDER BY created_at DESC',
+      'SELECT id, roll_number, message, admin_reply, admin_replied_at, created_at FROM feedback WHERE roll_number = ? ORDER BY created_at DESC',
       rollNumber
     ),
     db.all(
       'SELECT date_iso, submitted_at FROM day_submissions WHERE roll_number = ?',
+      rollNumber
+    ),
+    db.all(
+      'SELECT id, roll_number, feedback_id, message, is_read, created_at FROM admin_messages WHERE roll_number = ? ORDER BY created_at DESC LIMIT 50',
       rollNumber
     ),
   ]);
@@ -171,7 +175,17 @@ async function buildStudentPayload(rollNumber) {
       id: f.id,
       rollNumber: f.roll_number,
       message: f.message,
+      adminReply: f.admin_reply ?? null,
+      adminRepliedAt: f.admin_replied_at ?? null,
       createdAt: f.created_at,
+    })),
+    adminMessages: adminMsgRows.map((m) => ({
+      id: m.id,
+      rollNumber: m.roll_number,
+      feedbackId: m.feedback_id ?? null,
+      message: m.message,
+      isRead: Boolean(m.is_read),
+      createdAt: m.created_at,
     })),
   };
 }
@@ -531,7 +545,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (pathname === '/api/admin/overview' && req.method === 'GET') {
-        const [students, attRows, subAgg, ttRows, feedbacks] = await Promise.all([
+        const [students, attRows, subAgg, ttRows, feedbacks, adminMsgs] = await Promise.all([
           db.all(
             'SELECT roll_number, email, name, password_hash, section, target_percentage, last_working_day, created_at FROM students'
           ),
@@ -540,7 +554,12 @@ const server = http.createServer(async (req, res) => {
           ),
           db.all('SELECT roll_number, COUNT(*) AS submitted_days FROM day_submissions GROUP BY roll_number'),
           db.all('SELECT section, data_json FROM timetables'),
-          db.all('SELECT id, roll_number, message, created_at FROM feedback ORDER BY created_at DESC'),
+          db.all(
+            'SELECT id, roll_number, message, admin_reply, admin_replied_at, created_at FROM feedback ORDER BY created_at DESC'
+          ),
+          db.all(
+            'SELECT id, roll_number, feedback_id, message, is_read, created_at FROM admin_messages ORDER BY created_at DESC LIMIT 100'
+          ),
         ]);
 
         const studentMap = new Map(students.map((s) => [s.roll_number, s]));
@@ -613,7 +632,17 @@ const server = http.createServer(async (req, res) => {
               id: f.id,
               rollNumber: f.roll_number,
               message: f.message,
+              adminReply: f.admin_reply ?? null,
+              adminRepliedAt: f.admin_replied_at ?? null,
               createdAt: f.created_at,
+            })),
+            adminMessages: adminMsgs.map((m) => ({
+              id: m.id,
+              rollNumber: m.roll_number,
+              feedbackId: m.feedback_id ?? null,
+              message: m.message,
+              isRead: Boolean(m.is_read),
+              createdAt: m.created_at,
             })),
           },
           req
@@ -635,6 +664,41 @@ const server = http.createServer(async (req, res) => {
           roll
         );
         return sendJson(res, 200, { ok: true }, req);
+      }
+
+      if (pathname === '/api/admin/messages' && req.method === 'POST') {
+        const body = await readBody(req);
+        const roll = normalizeRollNumber(body.rollNumber);
+        const message = String(body.message || '').trim().slice(0, 500);
+        const feedbackId = body.feedbackId ? String(body.feedbackId).trim() : null;
+        if (!isValidAllowedRollNumber(roll) || !message) {
+          return sendJson(res, 400, { error: 'Valid student roll number and message (max 500 chars) are required.' }, req);
+        }
+        const exists = await db.get('SELECT roll_number FROM students WHERE roll_number = ?', roll);
+        if (!exists) {
+          return sendJson(res, 404, { error: 'Student is not registered yet.' }, req);
+        }
+        const nowISO = new Date().toISOString();
+        const msgId = `am_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+        await db.run(
+          'INSERT INTO admin_messages (id, roll_number, feedback_id, message, is_read, created_at) VALUES (?, ?, ?, ?, 0, ?)',
+          msgId,
+          roll,
+          feedbackId,
+          message,
+          nowISO
+        );
+        if (feedbackId) {
+          await db.run(
+            'UPDATE feedback SET admin_reply = ?, admin_replied_at = ? WHERE id = ? AND roll_number = ?',
+            message,
+            nowISO,
+            feedbackId,
+            roll
+          );
+        }
+        broadcastStudentUpdate(roll);
+        return sendJson(res, 201, { ok: true, id: msgId, createdAt: nowISO }, req);
       }
 
       if (pathname.startsWith('/api/admin/student/') && req.method === 'DELETE') {
@@ -1008,6 +1072,15 @@ const server = http.createServer(async (req, res) => {
         );
         broadcastStudentUpdate(auth.rollNumber);
         return sendJson(res, 201, { store: await buildStudentPayload(auth.rollNumber) }, req);
+      }
+
+      if (pathname === '/api/messages/read' && req.method === 'POST') {
+        await db.run(
+          'UPDATE admin_messages SET is_read = 1 WHERE roll_number = ? AND is_read = 0',
+          auth.rollNumber
+        );
+        broadcastStudentUpdate(auth.rollNumber);
+        return sendJson(res, 200, { store: await buildStudentPayload(auth.rollNumber) }, req);
       }
 
       if (pathname.startsWith('/api/timetables/')) {

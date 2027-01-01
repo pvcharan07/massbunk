@@ -246,6 +246,13 @@ export async function apiSendFeedback(message: string): Promise<StudentStore> {
   return res.store;
 }
 
+export async function apiMarkAdminMessagesRead(): Promise<StudentStore> {
+  const res = await apiFetch<{ store: StudentStore }>('/api/messages/read', {
+    method: 'POST',
+  });
+  return res.store;
+}
+
 export async function apiLoadSectionTimetable(section: SectionId): Promise<SectionTimetable> {
   const res = await apiFetch<{ timetable: SectionTimetable | null }>(`/api/timetables/${section}`);
   const tt = res.timetable ?? getOfficialTimetable(section);
@@ -308,6 +315,16 @@ export interface AdminOverview {
     id: string;
     rollNumber: string;
     message: string;
+    adminReply?: string | null;
+    adminRepliedAt?: string | null;
+    createdAt: string;
+  }>;
+  adminMessages?: Array<{
+    id: string;
+    rollNumber: string;
+    feedbackId: string | null;
+    message: string;
+    isRead: boolean;
     createdAt: string;
   }>;
 }
@@ -365,5 +382,16 @@ export async function apiAdminResetStudentPassword(
 export async function apiAdminDeleteStudent(rollNumber: string): Promise<void> {
   await adminFetch(`/api/admin/student/${encodeURIComponent(rollNumber)}`, {
     method: 'DELETE',
+  });
+}
+
+export async function apiAdminSendMessage(payload: {
+  rollNumber: string;
+  message: string;
+  feedbackId?: string | null;
+}): Promise<void> {
+  await adminFetch('/api/admin/messages', {
+    method: 'POST',
+    body: JSON.stringify(payload),
   });
 }

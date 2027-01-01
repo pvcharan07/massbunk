@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Save,
   Search,
+  Send,
   Shield,
   Trash2,
   Users,
@@ -22,6 +23,7 @@ import {
   apiAdminLogout,
   apiAdminOverview,
   apiAdminResetStudentPassword,
+  apiAdminSendMessage,
 } from '../utils/api';
 import {
   calculateCompletedSemesterStats,
@@ -51,6 +53,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
   const [resetRoll, setResetRoll] = useState<string | null>(null);
   const [newPwd, setNewPwd] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
+  const [directRoll, setDirectRoll] = useState('');
+  const [directMsg, setDirectMsg] = useState('');
+  const [sendingDirect, setSendingDirect] = useState(false);
+  const [replyFeedbackId, setReplyFeedbackId] = useState<string | null>(null);
+  const [replyText, setReplyText] = useState('');
+  const [sendingReply, setSendingReply] = useState(false);
 
   const loadOverview = async () => {
     setLoading(true);
@@ -277,6 +285,47 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
       setTimeout(() => setMsg(null), 3000);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete student account');
+    }
+  };
+
+  const handleSendDirectMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!directRoll || !directMsg.trim()) return;
+    setSendingDirect(true);
+    setError(null);
+    try {
+      await apiAdminSendMessage({ rollNumber: directRoll, message: directMsg.trim() });
+      setMsg(`Sent message to ${directRoll}`);
+      setDirectMsg('');
+      await loadOverview();
+      setTimeout(() => setMsg(null), 3000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to send message');
+    } finally {
+      setSendingDirect(false);
+    }
+  };
+
+  const handleSendFeedbackReply = async (e: React.FormEvent, roll: string, feedbackId: string) => {
+    e.preventDefault();
+    if (!replyText.trim()) return;
+    setSendingReply(true);
+    setError(null);
+    try {
+      await apiAdminSendMessage({
+        rollNumber: roll,
+        message: replyText.trim(),
+        feedbackId,
+      });
+      setMsg(`Replied to ${roll}`);
+      setReplyFeedbackId(null);
+      setReplyText('');
+      await loadOverview();
+      setTimeout(() => setMsg(null), 3000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to send reply');
+    } finally {
+      setSendingReply(false);
     }
   };
 
@@ -536,6 +585,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
                                 <button
                                   type="button"
                                   className="btn btn-sm"
+                                  title={`Send message to ${st.rollNumber}`}
+                                  onClick={() => {
+                                    setDirectRoll(st.rollNumber);
+                                    document
+                                      .getElementById('admin-direct-message-card')
+                                      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                  }}
+                                >
+                                  <MessageSquare size={12} /> Message
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm"
                                   title={st.passwordStatus ?? ''}
                                   onClick={() => {
                                     setResetRoll(resetRoll === st.rollNumber ? null : st.rollNumber);
@@ -600,6 +662,100 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
               </div>
             </div>
 
+            {/* Send Individual Message to Student */}
+            <div className="card" id="admin-direct-message-card">
+              <div className="card-header">
+                <h3 className="card-title">
+                  <Send size={18} /> Message Individual Student
+                </h3>
+                <span className="badge badge-primary mono">
+                  {data.registeredCount} Registered
+                </span>
+              </div>
+              <form
+                onSubmit={handleSendDirectMessage}
+                style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+              >
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <select
+                    className="select"
+                    value={directRoll}
+                    onChange={(e) => setDirectRoll(e.target.value)}
+                    style={{ maxWidth: 320, minHeight: 40 }}
+                    required
+                  >
+                    <option value="">Select registered student...</option>
+                    {data.roster
+                      .filter((r) => r.registered)
+                      .map((r) => (
+                        <option key={r.rollNumber} value={r.rollNumber}>
+                          {r.rollNumber} — {r.name} (Sec {r.section})
+                        </option>
+                      ))}
+                  </select>
+                  <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                    {directMsg.length}/500
+                  </span>
+                </div>
+                <textarea
+                  className="textarea"
+                  rows={2}
+                  maxLength={500}
+                  placeholder="Write a direct message to the selected student (delivered live to their Home dashboard)..."
+                  value={directMsg}
+                  onChange={(e) => setDirectMsg(e.target.value.slice(0, 500))}
+                  required
+                />
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={sendingDirect || !directRoll || !directMsg.trim()}
+                  >
+                    <Send size={14} /> {sendingDirect ? 'Sending...' : 'Send Message'}
+                  </button>
+                </div>
+              </form>
+
+              {(data.adminMessages?.length ?? 0) > 0 && (
+                <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 8 }}>
+                    RECENT SENT ADMIN MESSAGES ({data.adminMessages!.length})
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 220, overflowY: 'auto' }}>
+                    {data.adminMessages!.slice(0, 15).map((m) => (
+                      <div
+                        key={m.id}
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: 10,
+                          border: '1px solid var(--border)',
+                          background: 'var(--surface-muted)',
+                          fontSize: 12,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 3, flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                            <strong className="mono">{m.rollNumber}</strong>
+                            <span className="badge badge-neutral" style={{ fontSize: 10 }}>
+                              {m.feedbackId ? 'Feedback Reply' : 'Direct'}
+                            </span>
+                            <span className={`badge ${m.isRead ? 'badge-present' : 'badge-pending'}`} style={{ fontSize: 10 }}>
+                              {m.isRead ? 'Read' : 'Unread'}
+                            </span>
+                          </div>
+                          <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                            {new Date(m.createdAt).toLocaleString()}
+                          </span>
+                        </div>
+                        <div>{m.message}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Student Feedbacks */}
             <div className="card">
               <div className="card-header">
@@ -623,13 +779,89 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
                         fontSize: 12.5,
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 8, flexWrap: 'wrap' }}>
                         <strong className="mono">{fb.rollNumber}</strong>
-                        <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                          {new Date(fb.createdAt).toLocaleString()}
-                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                            {new Date(fb.createdAt).toLocaleString()}
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => {
+                              if (replyFeedbackId === fb.id) {
+                                setReplyFeedbackId(null);
+                                setReplyText('');
+                              } else {
+                                setReplyFeedbackId(fb.id);
+                                setReplyText(fb.adminReply || '');
+                              }
+                            }}
+                          >
+                            <Send size={12} /> {fb.adminReply ? 'Update Reply' : 'Reply'}
+                          </button>
+                        </div>
                       </div>
                       <div>{fb.message}</div>
+
+                      {fb.adminReply && (
+                        <div
+                          style={{
+                            marginTop: 8,
+                            padding: '8px 10px',
+                            borderRadius: 8,
+                            border: '1px solid var(--border-strong)',
+                            background: 'var(--primary-soft)',
+                            fontSize: 12,
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2, gap: 6, flexWrap: 'wrap' }}>
+                            <strong style={{ color: 'var(--badge-primary-text)' }}>Admin Reply</strong>
+                            {fb.adminRepliedAt && (
+                              <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                                {new Date(fb.adminRepliedAt).toLocaleString()}
+                              </span>
+                            )}
+                          </div>
+                          <div>{fb.adminReply}</div>
+                        </div>
+                      )}
+
+                      {replyFeedbackId === fb.id && (
+                        <form
+                          onSubmit={(e) => handleSendFeedbackReply(e, fb.rollNumber, fb.id)}
+                          style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}
+                        >
+                          <textarea
+                            className="textarea"
+                            rows={2}
+                            maxLength={500}
+                            placeholder={`Reply to ${fb.rollNumber} (max 500 chars)...`}
+                            value={replyText}
+                            onChange={(e) => setReplyText(e.target.value.slice(0, 500))}
+                            required
+                          />
+                          <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => {
+                                setReplyFeedbackId(null);
+                                setReplyText('');
+                              }}
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              className="btn btn-sm btn-primary"
+                              disabled={sendingReply || !replyText.trim()}
+                            >
+                              <Send size={12} /> {sendingReply ? 'Sending...' : 'Send Reply'}
+                            </button>
+                          </div>
+                        </form>
+                      )}
                     </div>
                   ))}
                 </div>

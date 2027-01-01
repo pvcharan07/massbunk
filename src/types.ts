@@ -68,6 +68,17 @@ export interface FeedbackEntry {
   id: string;
   rollNumber: string;
   message: string;
+  adminReply?: string | null;
+  adminRepliedAt?: string | null;
+  createdAt: string;
+}
+
+export interface AdminDirectMessage {
+  id: string;
+  rollNumber: string;
+  feedbackId: string | null;
+  message: string;
+  isRead: boolean;
   createdAt: string;
 }
 
@@ -76,4 +87,5 @@ export interface StudentStore {
   attendance: StudentAttendanceMap;
   submissions: Record<string, string>; // dateISO -> submittedAt ISO
   feedback: FeedbackEntry[];
+  adminMessages?: AdminDirectMessage[];
 }

@@ -51,6 +51,7 @@ interface HomeDashboardProps {
   store: StudentStore;
   timetable: SectionTimetable;
   onSendFeedback: (message: string) => void;
+  onMarkMessagesRead?: () => void;
   onGoToSchedule: () => void;
   onGoToProfile: () => void;
 }
@@ -59,6 +60,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   store,
   timetable,
   onSendFeedback,
+  onMarkMessagesRead,
   onGoToSchedule,
   onGoToProfile,
 }) => {
@@ -1607,15 +1609,22 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         )}
       </div>
 
-      {/* Feedback Box */}
-      <div className="card">
+      {/* Feedback & Admin Messages Box */}
+      <div className="card" id="student-messages-box">
         <div className="card-header">
           <h3 className="card-title">
             <MessageSquare size={18} color="var(--primary)" /> Have something to tell us?
           </h3>
-          <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            {feedbackText.length}/500
-          </span>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            {(store.adminMessages ?? []).some((m) => !m.isRead) && (
+              <span className="badge badge-primary mono">
+                {(store.adminMessages ?? []).filter((m) => !m.isRead).length} New Reply
+              </span>
+            )}
+            <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              {feedbackText.length}/500
+            </span>
+          </div>
         </div>
         <form onSubmit={handleFeedbackSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <textarea
@@ -1626,14 +1635,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             value={feedbackText}
             onChange={(e) => setFeedbackText(e.target.value.slice(0, 500))}
           />
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             {feedbackSaved ? (
               <span style={{ color: 'var(--emerald)', fontSize: 13, fontWeight: 600 }}>
-                Feedback saved to your local student record!
+                Feedback sent &amp; synced with Admin!
               </span>
             ) : (
               <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                Saved locally for {profile.rollNumber} ({store.feedback.length} sent)
+                Synced for {profile.rollNumber} ({store.feedback.length} sent)
               </span>
             )}
             <button type="submit" className="btn btn-primary" disabled={!feedbackText.trim()}>
@@ -1641,6 +1650,124 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             </button>
           </div>
         </form>
+
+        {((store.adminMessages?.length ?? 0) > 0 || store.feedback.length > 0) && (
+          <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+              <strong style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                Admin Messages &amp; Your Feedbacks
+              </strong>
+              {(store.adminMessages ?? []).some((m) => !m.isRead) && onMarkMessagesRead && (
+                <button type="button" className="btn btn-sm" onClick={onMarkMessagesRead}>
+                  <CheckCircle2 size={13} /> Mark all read
+                </button>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {(store.adminMessages ?? [])
+                .filter((m) => !m.feedbackId)
+                .map((m) => (
+                  <div
+                    key={m.id}
+                    style={{
+                      padding: 10,
+                      borderRadius: 10,
+                      border: m.isRead ? '1px solid var(--border)' : '1.5px solid var(--primary)',
+                      background: m.isRead ? 'var(--surface-muted)' : 'var(--primary-soft)',
+                      fontSize: 12.5,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 4, flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        <span className="badge badge-primary">Admin Message</span>
+                        {!m.isRead && <span className="badge badge-present">New</span>}
+                      </div>
+                      <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                        {new Date(m.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                    <div>{m.message}</div>
+                  </div>
+                ))}
+
+              {store.feedback.map((fb) => {
+                const threadReplies = (store.adminMessages ?? []).filter(
+                  (m) => m.feedbackId === fb.id
+                );
+                return (
+                  <div
+                    key={fb.id}
+                    style={{
+                      padding: 10,
+                      borderRadius: 10,
+                      border: '1px solid var(--border)',
+                      background: 'var(--surface-muted)',
+                      fontSize: 12.5,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 4, flexWrap: 'wrap' }}>
+                      <span className="badge badge-neutral">Your Feedback</span>
+                      <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                        {new Date(fb.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                    <div>{fb.message}</div>
+                    {threadReplies.length > 0 ? (
+                      threadReplies.map((rep) => (
+                        <div
+                          key={rep.id}
+                          style={{
+                            marginTop: 8,
+                            padding: '8px 10px',
+                            borderRadius: 8,
+                            border: rep.isRead
+                              ? '1px solid var(--border-strong)'
+                              : '1.5px solid var(--primary)',
+                            background: 'var(--primary-soft)',
+                            fontSize: 12,
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, marginBottom: 2, flexWrap: 'wrap' }}>
+                            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                              <strong style={{ color: 'var(--badge-primary-text)' }}>Admin Reply</strong>
+                              {!rep.isRead && <span className="badge badge-present">New</span>}
+                            </div>
+                            <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                              {new Date(rep.createdAt).toLocaleString()}
+                            </span>
+                          </div>
+                          <div>{rep.message}</div>
+                        </div>
+                      ))
+                    ) : fb.adminReply ? (
+                      <div
+                        style={{
+                          marginTop: 8,
+                          padding: '8px 10px',
+                          borderRadius: 8,
+                          border: '1px solid var(--border-strong)',
+                          background: 'var(--primary-soft)',
+                          fontSize: 12,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, marginBottom: 2 }}>
+                          <strong style={{ color: 'var(--badge-primary-text)' }}>Admin Reply</strong>
+                          {fb.adminRepliedAt && (
+                            <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                              {new Date(fb.adminRepliedAt).toLocaleString()}
+                            </span>
+                          )}
+                        </div>
+                        <div>{fb.adminReply}</div>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
