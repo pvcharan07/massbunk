@@ -25,6 +25,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [section, setSection] = useState<SectionId>('B');
+  const [honeypot, setHoneypot] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -45,7 +46,12 @@ export const AuthView: React.FC<AuthViewProps> = ({
     setError(null);
 
     if (mode === 'admin') {
-      setLoading(true);
+      if (honeypot.trim() !== '') {
+      setError('Automated submission blocked.');
+      return;
+    }
+
+    setLoading(true);
       try {
         const res = await apiAdminLogin(email.trim().toLowerCase(), password);
         onAdminAuthenticated(res.email);
@@ -77,6 +83,11 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
     if (mode === 'register' && !name.trim()) {
       setError('Please enter your full name.');
+      return;
+    }
+
+    if (honeypot.trim() !== '') {
+      setError('Automated submission blocked.');
       return;
     }
 
@@ -259,6 +270,18 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 required
               />
             </div>
+
+            {/* Hidden honeypot field to block automated bot signups */}
+            <input
+              type="text"
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              value={honeypot}
+              onChange={(e) => setHoneypot(e.target.value)}
+              style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, opacity: 0 }}
+            />
 
             {error && (
               <div className="alert alert-error">

@@ -296,3 +296,9 @@ export async function apiAdminResetStudentPassword(
     body: JSON.stringify({ rollNumber, newPassword }),
   });
 }
+
+export async function apiAdminDeleteStudent(rollNumber: string): Promise<void> {
+  await adminFetch(`/api/admin/student/${encodeURIComponent(rollNumber)}`, {
+    method: 'DELETE',
+  });
+}

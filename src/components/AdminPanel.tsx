@@ -7,12 +7,14 @@ import {
   RefreshCw,
   Search,
   Shield,
+  Trash2,
   Users,
   XCircle,
 } from 'lucide-react';
 import {
   AdminOverview,
   AdminRosterEntry,
+  apiAdminDeleteStudent,
   apiAdminLogout,
   apiAdminOverview,
   apiAdminResetStudentPassword,
@@ -78,6 +80,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
       setTimeout(() => setMsg(null), 3000);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to reset password');
+    }
+  };
+
+  const handleDeleteStudent = async (roll: string) => {
+    try {
+      await apiAdminDeleteStudent(roll);
+      setMsg(`Removed account ${roll}`);
+      await loadOverview();
+      setTimeout(() => setMsg(null), 3000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete student account');
     }
   };
 
@@ -262,16 +275,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
                       </div>
 
                       {st.registered && (
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => {
-                            setResetRoll(resetRoll === st.rollNumber ? null : st.rollNumber);
-                            setNewPwd('');
-                          }}
-                        >
-                          <KeyRound size={13} /> Reset Password
-                        </button>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => {
+                              setResetRoll(resetRoll === st.rollNumber ? null : st.rollNumber);
+                              setNewPwd('');
+                            }}
+                          >
+                            <KeyRound size={13} /> Reset Password
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-absent"
+                            onClick={() => handleDeleteStudent(st.rollNumber)}
+                          >
+                            <Trash2 size={13} /> Remove
+                          </button>
+                        </div>
                       )}
                     </div>
 

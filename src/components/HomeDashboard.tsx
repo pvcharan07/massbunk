@@ -427,11 +427,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <span className="badge badge-primary">Section {profile.section} · AI&amp;DS</span>
             <span className="badge badge-neutral mono">{profile.rollNumber}</span>
-            {store.isSampleDemo && (
-              <span className="badge badge-pending">
-                <AlertTriangle size={12} /> Sample Demo Data
-              </span>
-            )}
           </div>
         </div>
 

@@ -85,6 +85,22 @@ const ADMIN_EMAIL = (process.env.MASSBUNK_ADMIN_EMAIL || 'pvcharan975@gmail.com'
 const ADMIN_PASSWORD = process.env.MASSBUNK_ADMIN_PASSWORD || 'pvcharan12345PV';
 const ALL_ALLOWED_ROLLS = generateAllowedRollNumbers();
 
+// Per-IP rate limiter to block automated bot signups/logins
+const authAttemptsByIp = new Map();
+function checkRateLimit(req, limit = 20, windowMs = 15 * 60 * 1000) {
+  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown')
+    .split(',')[0]
+    .trim();
+  const now = Date.now();
+  const recent = (authAttemptsByIp.get(ip) || []).filter((ts) => now - ts < windowMs);
+  if (recent.length >= limit) {
+    return false;
+  }
+  recent.push(now);
+  authAttemptsByIp.set(ip, recent);
+  return true;
+}
+
 function safeCompareStrings(a, b) {
   const bufA = crypto.createHash('sha256').update(String(a)).digest();
   const bufB = crypto.createHash('sha256').update(String(b)).digest();
@@ -344,7 +360,14 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/auth/register' && req.method === 'POST') {
+      if (!checkRateLimit(req, 15)) {
+        return sendJson(res, 429, { error: 'Too many requests. Please try again later.' }, req);
+      }
       const body = await readBody(req);
+      // Reject automated bot submissions filling the hidden honeypot field
+      if (body.website && String(body.website).trim() !== '') {
+        return sendJson(res, 400, { error: 'Invalid registration submission.' }, req);
+      }
       const roll = normalizeRollNumber(body.rollNumber);
       const email = String(body.email || '').trim().toLowerCase();
       const name = String(body.name || '').trim();
@@ -396,6 +419,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/auth/login' && req.method === 'POST') {
+      if (!checkRateLimit(req, 30)) {
+        return sendJson(res, 429, { error: 'Too many login attempts. Please wait a few minutes.' }, req);
+      }
       const body = await readBody(req);
       const roll = normalizeRollNumber(body.rollNumber);
       const email = String(body.email || '').trim().toLowerCase();
@@ -565,6 +591,15 @@ const server = http.createServer(async (req, res) => {
           roll
         );
         return sendJson(res, 200, { ok: true }, req);
+      }
+
+      if (pathname.startsWith('/api/admin/student/') && req.method === 'DELETE') {
+        const roll = normalizeRollNumber(pathname.split('/').pop());
+        if (!isValidAllowedRollNumber(roll)) {
+          return sendJson(res, 400, { error: 'Invalid roll number.' }, req);
+        }
+        db.prepare('DELETE FROM students WHERE roll_number = ?').run(roll);
+        return sendJson(res, 200, { ok: true, deleted: roll }, req);
       }
 
       return sendJson(res, 404, { error: 'Admin endpoint not found.' }, req);

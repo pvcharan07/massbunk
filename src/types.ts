@@ -76,5 +76,4 @@ export interface StudentStore {
   attendance: StudentAttendanceMap;
   submissions: Record<string, string>; // dateISO -> submittedAt ISO
   feedback: FeedbackEntry[];
-  isSampleDemo?: boolean;
 }
