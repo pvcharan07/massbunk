@@ -1611,23 +1611,28 @@ h1, h2, h3 {
 
 /* =========================================================
    INDEPENDENT iOS LIQUID GLASS EFFECT (Opt-in via Toggle)
-   Adapts glass surfaces AND font/text colors dynamically to:
+   Adapts glass surfaces, marble veins, AND font/text colors dynamically to:
    - Any of the 8 animated themes (Dark or Light)
    - Any uploaded/preset custom wallpaper tone (dark or light)
    ========================================================= */
-:root[data-ios-glass='on'] {
+
+/* Dark-mode iOS Glass (animated themes): preserves each theme's adaptive
+   --primary, --icon-accent, --badge-primary-text, and --toast-text while
+   boosting frosted glass legibility. */
+:root[data-ios-glass='on']:not([data-theme='light']) {
   --text: #ffffff;
   --text-secondary: rgba(248, 250, 252, 0.92);
-  --text-muted: rgba(226, 232, 240, 0.8);
+  --text-muted: rgba(226, 232, 240, 0.82);
   --btn-text: #ffffff;
   --emerald: #6ee7b7;
   --rose: #fda4af;
   --amber: #fde68a;
-  --badge-primary-text: #ffffff;
-  --toast-text: #ffffff;
   --glass-text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
+/* Light-mode iOS Glass (animated themes): deliberately preserves each theme's
+   adapted dark ink colors (--text, --text-secondary, --text-muted, --btn-text,
+   --badge-primary-text, --toast-text, --icon-accent) from [data-bg-theme]. */
 :root[data-ios-glass='on'][data-theme='light'] {
   --glass-text-shadow: 0 1px 1px rgba(255, 255, 255, 0.72);
   --emerald: #047857;
@@ -1635,6 +1640,7 @@ h1, h2, h3 {
   --amber: #92400e;
 }
 
+/* Custom Wallpaper Dark Tone overrides (win regardless of Light/Dark toggle) */
 :root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='dark'] {
   --text: #ffffff;
   --text-secondary: rgba(248, 250, 252, 0.92);
@@ -1644,20 +1650,24 @@ h1, h2, h3 {
   --rose: #fda4af;
   --amber: #fde68a;
   --badge-primary-text: #ffffff;
-  --icon-accent: #ffffff;
-  --glass-text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --toast-text: #ffffff;
+  --icon-accent: var(--primary-electric, #ffffff);
+  --glass-text-shadow: 0 1px 2px rgba(0, 0, 0, 0.52);
 }
 
+/* Custom Wallpaper Light Tone overrides */
 :root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] {
   --text: #0f172a;
-  --text-secondary: rgba(15, 23, 42, 0.86);
-  --text-muted: rgba(30, 41, 59, 0.74);
+  --text-secondary: rgba(15, 23, 42, 0.88);
+  --text-muted: rgba(30, 41, 59, 0.76);
   --btn-text: #0f172a;
   --emerald: #047857;
   --rose: #be123c;
   --amber: #92400e;
-  --badge-primary-text: #0f172a;
-  --glass-text-shadow: 0 1px 1px rgba(255, 255, 255, 0.75);
+  --badge-primary-text: var(--primary-deep, #0f172a);
+  --toast-text: #0f172a;
+  --icon-accent: var(--primary, #0f172a);
+  --glass-text-shadow: 0 1px 1px rgba(255, 255, 255, 0.78);
 }
 
 :root[data-ios-glass='on'] .top-bar,
@@ -1669,55 +1679,56 @@ h1, h2, h3 {
 }
 
 :root[data-ios-glass='on'] .top-bar {
-  background: rgba(14, 18, 32, 0.44);
+  background: linear-gradient(180deg, rgba(14, 18, 32, 0.5), rgba(14, 18, 32, 0.36)), var(--primary-soft);
   backdrop-filter: blur(22px) saturate(185%);
   -webkit-backdrop-filter: blur(22px) saturate(185%);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.24);
+  border-bottom: 1px solid var(--border-strong, rgba(255, 255, 255, 0.24));
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 :root[data-ios-glass='on'][data-theme='light']:not([data-wallpaper-tone='dark']) .top-bar,
 :root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .top-bar {
-  background: rgba(255, 255, 255, 0.56);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.74);
-  box-shadow: 0 8px 24px rgba(20, 20, 40, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.68), rgba(255, 255, 255, 0.5)), var(--primary-soft);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 8px 24px rgba(20, 20, 40, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.88);
 }
 
 :root[data-ios-glass='on'] .card,
 :root[data-ios-glass='on'] .hero-glass {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.16), var(--primary-soft), rgba(16, 20, 34, 0.38)) !important;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.14), var(--primary-soft), rgba(16, 20, 34, 0.42)) !important;
   backdrop-filter: blur(22px) saturate(185%);
   -webkit-backdrop-filter: blur(22px) saturate(185%);
-  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.28)) !important;
   box-shadow:
     0 16px 38px rgba(0, 0, 0, 0.32),
     inset 0 1.5px 0 rgba(255, 255, 255, 0.38),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.12) !important;
+    inset 0 -1px 0 var(--marble-vein, rgba(255, 255, 255, 0.12)) !important;
 }
 
 :root[data-ios-glass='on'][data-theme='light']:not([data-wallpaper-tone='dark']) .card,
 :root[data-ios-glass='on'][data-theme='light']:not([data-wallpaper-tone='dark']) .hero-glass,
 :root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .card,
 :root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .hero-glass {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.64), var(--primary-soft), rgba(255, 255, 255, 0.38)) !important;
-  border: 1px solid rgba(255, 255, 255, 0.78) !important;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.7), var(--primary-soft), rgba(255, 255, 255, 0.44)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.82) !important;
   box-shadow:
     0 14px 32px rgba(20, 24, 40, 0.14),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.92) !important;
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.94),
+    inset 0 -1px 0 var(--marble-vein, rgba(255, 255, 255, 0.3)) !important;
 }
 
 :root[data-ios-glass='on'] .bottom-nav-inner {
-  background: rgba(16, 20, 34, 0.5);
+  background: linear-gradient(145deg, rgba(16, 20, 34, 0.56), var(--primary-soft), rgba(16, 20, 34, 0.44));
   backdrop-filter: blur(24px) saturate(190%);
   -webkit-backdrop-filter: blur(24px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.3));
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4), inset 0 1.5px 0 rgba(255, 255, 255, 0.36);
 }
 
 :root[data-ios-glass='on'][data-theme='light']:not([data-wallpaper-tone='dark']) .bottom-nav-inner,
 :root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .bottom-nav-inner {
-  background: rgba(255, 255, 255, 0.66);
-  border: 1px solid rgba(255, 255, 255, 0.82);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.74), var(--primary-soft), rgba(255, 255, 255, 0.56));
+  border: 1px solid rgba(255, 255, 255, 0.85);
   box-shadow: 0 14px 32px rgba(20, 24, 40, 0.16), inset 0 1.5px 0 rgba(255, 255, 255, 0.95);
 }
 
@@ -1731,23 +1742,23 @@ h1, h2, h3 {
 
 :root[data-ios-glass='on'] .btn {
   background:
-    linear-gradient(124deg, transparent 22%, rgba(255, 255, 255, 0.2) 36%, transparent 50%),
-    rgba(255, 255, 255, 0.15);
+    linear-gradient(124deg, transparent 18%, var(--marble-vein, rgba(255, 255, 255, 0.2)) 34%, transparent 50%),
+    linear-gradient(145deg, rgba(255, 255, 255, 0.16), var(--primary-soft));
   backdrop-filter: blur(16px) saturate(170%);
   -webkit-backdrop-filter: blur(16px) saturate(170%);
   color: var(--btn-text);
-  border-color: rgba(255, 255, 255, 0.28);
+  border-color: var(--border-strong, rgba(255, 255, 255, 0.28));
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.34);
 }
 
 :root[data-ios-glass='on'][data-theme='light']:not([data-wallpaper-tone='dark']) .btn,
 :root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .btn {
   background:
-    linear-gradient(124deg, transparent 22%, rgba(255, 255, 255, 0.68) 36%, transparent 50%),
-    rgba(255, 255, 255, 0.6);
+    linear-gradient(124deg, transparent 18%, rgba(255, 255, 255, 0.72) 34%, transparent 50%),
+    linear-gradient(145deg, rgba(255, 255, 255, 0.68), var(--primary-soft));
   color: var(--btn-text);
-  border-color: rgba(255, 255, 255, 0.78);
-  box-shadow: 0 4px 12px rgba(20, 24, 40, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  border-color: rgba(255, 255, 255, 0.84);
+  box-shadow: 0 4px 12px rgba(20, 24, 40, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 
 :root[data-ios-glass='on'] .btn-primary {
@@ -1755,17 +1766,19 @@ h1, h2, h3 {
     linear-gradient(122deg, transparent 20%, rgba(255, 255, 255, 0.34) 35%, transparent 48%),
     var(--btn-primary-bg);
   color: var(--btn-primary-text);
-  border-color: rgba(255, 255, 255, 0.62);
+  border-color: var(--btn-primary-border, rgba(255, 255, 255, 0.62));
 }
 
 :root[data-ios-glass='on'] .btn-present.active {
   background: linear-gradient(135deg, rgba(110, 231, 183, 0.9), rgba(16, 185, 129, 0.88));
   color: #04130d;
+  text-shadow: none;
 }
 
 :root[data-ios-glass='on'] .btn-absent.active {
   background: linear-gradient(135deg, rgba(253, 164, 175, 0.9), rgba(244, 63, 94, 0.88));
   color: #ffffff;
+  text-shadow: none;
 }
 
 :root[data-ios-glass='on'] .input,
@@ -1777,7 +1790,7 @@ h1, h2, h3 {
   background-color: rgba(255, 255, 255, 0.12);
   backdrop-filter: blur(14px) saturate(165%);
   -webkit-backdrop-filter: blur(14px) saturate(165%);
-  border-color: rgba(255, 255, 255, 0.24);
+  border-color: var(--border-strong, rgba(255, 255, 255, 0.24));
 }
 
 :root[data-ios-glass='on'][data-theme='light']:not([data-wallpaper-tone='dark']) .input,
@@ -1792,24 +1805,24 @@ h1, h2, h3 {
 :root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .calendar-day,
 :root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .badge,
 :root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .alert {
-  background-color: rgba(255, 255, 255, 0.58);
-  border-color: rgba(255, 255, 255, 0.76);
+  background-color: rgba(255, 255, 255, 0.62);
+  border-color: rgba(255, 255, 255, 0.8);
 }
 
 :root[data-ios-glass='on'] .toast,
 :root[data-ios-glass='on'] .roll-dropdown-menu {
-  background: rgba(18, 22, 36, 0.68);
+  background: linear-gradient(145deg, rgba(18, 22, 36, 0.72), var(--primary-soft));
   color: var(--toast-text);
   backdrop-filter: blur(24px) saturate(185%);
   -webkit-backdrop-filter: blur(24px) saturate(185%);
-  border-color: rgba(255, 255, 255, 0.34);
+  border-color: var(--border-strong, rgba(255, 255, 255, 0.34));
 }
 
 :root[data-ios-glass='on'][data-theme='light']:not([data-wallpaper-tone='dark']) .toast,
 :root[data-ios-glass='on'][data-theme='light']:not([data-wallpaper-tone='dark']) .roll-dropdown-menu,
 :root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .toast,
 :root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] .roll-dropdown-menu {
-  background: rgba(255, 255, 255, 0.8);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.84), var(--primary-soft));
   color: var(--text);
-  border-color: rgba(255, 255, 255, 0.88);
+  border-color: rgba(255, 255, 255, 0.9);
 }
