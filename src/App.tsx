@@ -7,8 +7,15 @@ import { BgThemeId, MarbleWaterBg, SavedWallpaper } from './components/MarbleWat
 import { MassBunkLogo } from './components/MassBunkLogo';
 import { ProfilePage } from './components/ProfilePage';
 import { SchedulePage } from './components/SchedulePage';
+import { TabPager } from './components/TabPager';
 import { getOfficialTimetable } from './data/timetables';
 import { AttendanceStatus, SectionTimetable, StudentStore, TimetablePeriod } from './types';
+import {
+  applyWallpaperPalette,
+  clearWallpaperPalette,
+  extractWallpaperPalette,
+  WallpaperPalette,
+} from './utils/wallpaperColors';
 import {
   apiFetchMe,
   apiLoadSectionTimetable,
@@ -90,6 +97,14 @@ export const App: React.FC = () => {
       return false;
     }
   });
+  const [adaptWallpaperColors, setAdaptWallpaperColors] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('massbunk_adapt_wallpaper_colors_v1') !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  const [wallpaperPalette, setWallpaperPalette] = useState<WallpaperPalette | null>(null);
   const [realtimeLive, setRealtimeLive] = useState(false);
   const lastMutationAtRef = useRef(0);
   const loadedSectionRef = useRef<string | null>(null);
@@ -110,6 +125,8 @@ export const App: React.FC = () => {
     document.documentElement.setAttribute('data-wallpaper', customWallpaper ? 'custom' : 'default');
     if (!customWallpaper) {
       document.documentElement.removeAttribute('data-wallpaper-tone');
+      setWallpaperPalette(null);
+      clearWallpaperPalette();
       try {
         localStorage.removeItem('massbunk_custom_wallpaper_v1');
       } catch {
@@ -124,50 +141,35 @@ export const App: React.FC = () => {
       // Ignore storage quota errors
     }
 
-    if (
-      customWallpaper.startsWith('linear-gradient') ||
-      customWallpaper.startsWith('radial-gradient')
-    ) {
-      document.documentElement.setAttribute('data-wallpaper-tone', 'dark');
-      return;
-    }
-
     let cancelled = false;
-    const img = new Image();
-    img.onload = () => {
+    extractWallpaperPalette(customWallpaper).then((pal) => {
       if (cancelled) return;
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = 16;
-        canvas.height = 16;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        ctx.drawImage(img, 0, 0, 16, 16);
-        const { data } = ctx.getImageData(0, 0, 16, 16);
-        let lumSum = 0;
-        const pxCount = data.length / 4;
-        for (let i = 0; i < data.length; i += 4) {
-          lumSum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-        }
-        const avgLum = lumSum / Math.max(1, pxCount);
-        document.documentElement.setAttribute(
-          'data-wallpaper-tone',
-          avgLum > 152 ? 'light' : 'dark'
-        );
-      } catch {
-        document.documentElement.setAttribute('data-wallpaper-tone', 'dark');
-      }
-    };
-    img.onerror = () => {
-      if (!cancelled) {
-        document.documentElement.setAttribute('data-wallpaper-tone', 'dark');
-      }
-    };
-    img.src = customWallpaper;
+      setWallpaperPalette(pal);
+      document.documentElement.setAttribute(
+        'data-wallpaper-tone',
+        pal.isLightImage ? 'light' : 'dark'
+      );
+    });
     return () => {
       cancelled = true;
     };
   }, [customWallpaper]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'massbunk_adapt_wallpaper_colors_v1',
+        adaptWallpaperColors ? 'on' : 'off'
+      );
+    } catch {
+      // Ignore storage errors
+    }
+    if (customWallpaper && adaptWallpaperColors && wallpaperPalette) {
+      applyWallpaperPalette(wallpaperPalette, theme);
+    } else {
+      clearWallpaperPalette();
+    }
+  }, [customWallpaper, adaptWallpaperColors, wallpaperPalette, theme]);
 
   useEffect(() => {
     try {
@@ -528,8 +530,17 @@ export const App: React.FC = () => {
     );
   }
 
+  const selectNavTab = (nextTab: Tab) => {
+    if (nextTab === tab) {
+      const pane = document.querySelector(`[data-tab-pane="${nextTab}"]`);
+      pane?.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    setTab(nextTab);
+  };
+
   return (
-    <div className="app-shell">
+    <div className="app-shell app-shell-pager">
       <MarbleWaterBg theme={theme} bgTheme={bgTheme} customWallpaper={customWallpaper} />
       <header className="top-bar">
         <div className="top-bar-inner">
@@ -570,8 +581,10 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      <main style={{ flex: 1, position: 'relative', zIndex: 1 }}>
-        {tab === 'home' && (
+      <TabPager
+        activeTab={tab}
+        onChangeTab={setTab}
+        homeNode={
           <HomeDashboard
             store={store}
             timetable={timetable}
@@ -580,8 +593,8 @@ export const App: React.FC = () => {
             onGoToSchedule={() => setTab('schedule')}
             onGoToProfile={() => setTab('profile')}
           />
-        )}
-        {tab === 'schedule' && (
+        }
+        scheduleNode={
           <SchedulePage
             store={store}
             timetable={timetable}
@@ -591,8 +604,8 @@ export const App: React.FC = () => {
             onUndoSubmitDay={handleUndoSubmitDay}
             onUpdateTimetable={handleUpdateTimetable}
           />
-        )}
-        {tab === 'profile' && (
+        }
+        profileNode={
           <ProfilePage
             store={store}
             timetable={timetable}
@@ -613,6 +626,18 @@ export const App: React.FC = () => {
               });
             }}
             customWallpaper={customWallpaper}
+            adaptWallpaperColors={adaptWallpaperColors}
+            onToggleAdaptWallpaperColors={() => {
+              setAdaptWallpaperColors((prev) => {
+                const next = !prev;
+                showToast(
+                  next
+                    ? 'Adapting UI colors to selected wallpaper'
+                    : 'Using active theme colors normally'
+                );
+                return next;
+              });
+            }}
             savedWallpapers={savedWallpapers}
             onSetWallpaper={(wp) => {
               setCustomWallpaper(wp);
@@ -642,15 +667,15 @@ export const App: React.FC = () => {
             onUpdateProfile={handleUpdateProfile}
             onSignOut={handleSignOut}
           />
-        )}
-      </main>
+        }
+      />
 
       <nav className="bottom-nav" aria-label="Primary navigation">
         <div className="bottom-nav-inner">
           <button
             type="button"
             className={`nav-item ${tab === 'home' ? 'active' : ''}`}
-            onClick={() => setTab('home')}
+            onClick={() => selectNavTab('home')}
           >
             <Home size={19} />
             <span>Home</span>
@@ -658,7 +683,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             className={`nav-item ${tab === 'schedule' ? 'active' : ''}`}
-            onClick={() => setTab('schedule')}
+            onClick={() => selectNavTab('schedule')}
           >
             <Calendar size={19} />
             <span>Schedule</span>
@@ -666,7 +691,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             className={`nav-item ${tab === 'profile' ? 'active' : ''}`}
-            onClick={() => setTab('profile')}
+            onClick={() => selectNavTab('profile')}
           >
             <User size={19} />
             <span>Profile</span>

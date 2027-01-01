@@ -769,6 +769,40 @@ h1, h2, h3 {
   padding-bottom: calc(98px + env(safe-area-inset-bottom, 0px));
 }
 
+.app-shell.app-shell-pager {
+  height: 100dvh;
+  min-height: 100dvh;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+.tab-pager-viewport {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  position: relative;
+  z-index: 1;
+}
+
+.tab-pager-track {
+  display: flex;
+  align-items: stretch;
+  width: 300%;
+  height: 100%;
+}
+
+.tab-pane {
+  flex: 0 0 33.333333%;
+  width: 33.333333%;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+}
+
 .top-bar {
   position: sticky;
   top: 0;
@@ -1622,20 +1656,20 @@ h1, h2, h3 {
 
 /* =========================================================
    CUSTOM WALLPAPER CONTRAST FALLBACK (EVEN WHEN iOS GLASS OFF)
-   Ensures standalone headings outside cards adapt to photo brightness
+   Ensures standalone headings outside cards stay crisp without text-shadow blur
    ========================================================= */
 :root[data-wallpaper='custom'][data-wallpaper-tone='dark'] .container > div > h1,
 :root[data-wallpaper='custom'][data-wallpaper-tone='dark'] .container > div > h2,
 :root[data-wallpaper='custom'][data-wallpaper-tone='dark'] .container > div > div:not(.card):not(.alert) {
   color: #ffffff;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.58);
+  text-shadow: none;
 }
 
 :root[data-wallpaper='custom'][data-wallpaper-tone='light'] .container > div > h1,
 :root[data-wallpaper='custom'][data-wallpaper-tone='light'] .container > div > h2,
 :root[data-wallpaper='custom'][data-wallpaper-tone='light'] .container > div > div:not(.card):not(.alert) {
   color: #0f172a;
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.82);
+  text-shadow: none;
 }
 
 /* =========================================================
@@ -1647,33 +1681,32 @@ h1, h2, h3 {
 
 /* Dark-mode iOS Glass (animated themes): preserves each theme's adaptive
    --primary, --icon-accent, --badge-primary-text, and --toast-text while
-   boosting frosted glass legibility. */
+   maintaining crisp razor-sharp typography (no text blur/shadow). */
 :root[data-ios-glass='on']:not([data-theme='light']) {
   --text: #ffffff;
-  --text-secondary: rgba(248, 250, 252, 0.92);
-  --text-muted: rgba(226, 232, 240, 0.82);
+  --text-secondary: rgba(248, 250, 252, 0.94);
+  --text-muted: rgba(226, 232, 240, 0.84);
   --btn-text: #ffffff;
   --emerald: #6ee7b7;
   --rose: #fda4af;
   --amber: #fde68a;
-  --glass-text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --glass-text-shadow: none;
 }
 
-/* Light-mode iOS Glass (animated themes): deliberately preserves each theme's
-   adapted dark ink colors (--text, --text-secondary, --text-muted, --btn-text,
-   --badge-primary-text, --toast-text, --icon-accent) from [data-bg-theme]. */
+/* Light-mode iOS Glass (animated themes): preserves each theme's adapted
+   dark ink colors without adding blurry white text shadows. */
 :root[data-ios-glass='on'][data-theme='light'] {
-  --glass-text-shadow: 0 1px 1px rgba(255, 255, 255, 0.72);
+  --glass-text-shadow: none;
   --emerald: #047857;
   --rose: #be123c;
   --amber: #92400e;
 }
 
-/* Custom Wallpaper Dark Tone overrides (win regardless of Light/Dark toggle) */
-:root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='dark'] {
+/* Custom Wallpaper Dark Tone overrides (when Adapt Colors is Off or Dark tone) */
+:root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='dark']:not([data-wallpaper-adapt='on']) {
   --text: #ffffff;
-  --text-secondary: rgba(248, 250, 252, 0.92);
-  --text-muted: rgba(226, 232, 240, 0.82);
+  --text-secondary: rgba(248, 250, 252, 0.94);
+  --text-muted: rgba(226, 232, 240, 0.84);
   --btn-text: #ffffff;
   --emerald: #6ee7b7;
   --rose: #fda4af;
@@ -1681,14 +1714,14 @@ h1, h2, h3 {
   --badge-primary-text: #ffffff;
   --toast-text: #ffffff;
   --icon-accent: var(--primary-electric, #ffffff);
-  --glass-text-shadow: 0 1px 2px rgba(0, 0, 0, 0.52);
+  --glass-text-shadow: none;
 }
 
 /* Custom Wallpaper Light Tone overrides */
-:root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light'] {
+:root[data-ios-glass='on'][data-wallpaper='custom'][data-wallpaper-tone='light']:not([data-wallpaper-adapt='on']) {
   --text: #0f172a;
   --text-secondary: rgba(15, 23, 42, 0.88);
-  --text-muted: rgba(30, 41, 59, 0.76);
+  --text-muted: rgba(30, 41, 59, 0.78);
   --btn-text: #0f172a;
   --emerald: #047857;
   --rose: #be123c;
@@ -1696,15 +1729,15 @@ h1, h2, h3 {
   --badge-primary-text: var(--primary-deep, #0f172a);
   --toast-text: #0f172a;
   --icon-accent: var(--primary, #0f172a);
-  --glass-text-shadow: 0 1px 1px rgba(255, 255, 255, 0.78);
+  --glass-text-shadow: none;
 }
 
 :root[data-ios-glass='on'] .top-bar,
 :root[data-ios-glass='on'] .card,
 :root[data-ios-glass='on'] .bottom-nav-inner,
-:root[data-ios-glass='on'] .btn:not(.btn-primary):not(.btn-present):not(.btn-absent),
+:root[data-ios-glass='on'] .btn,
 :root[data-ios-glass='on'] .badge {
-  text-shadow: var(--glass-text-shadow, none);
+  text-shadow: none;
 }
 
 :root[data-ios-glass='on'] .card-title {

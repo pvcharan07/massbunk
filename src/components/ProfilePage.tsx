@@ -15,6 +15,7 @@ import {
   Mail,
   MailCheck,
   Moon,
+  Palette,
   RotateCcw,
   Save,
   ShieldCheck,
@@ -43,6 +44,8 @@ interface ProfilePageProps {
   iosGlass: boolean;
   onToggleIosGlass: () => void;
   customWallpaper: string | null;
+  adaptWallpaperColors: boolean;
+  onToggleAdaptWallpaperColors: () => void;
   savedWallpapers: SavedWallpaper[];
   onSetWallpaper: (wp: string | null) => void;
   onAddSavedWallpaper: (dataUrl: string, label?: string) => void;
@@ -95,6 +98,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   iosGlass,
   onToggleIosGlass,
   customWallpaper,
+  adaptWallpaperColors,
+  onToggleAdaptWallpaperColors,
   savedWallpapers,
   onSetWallpaper,
   onAddSavedWallpaper,
@@ -536,13 +541,23 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             <Upload size={14} /> Add Wallpaper
           </button>
           {customWallpaper && (
-            <button
-              type="button"
-              className="btn btn-sm btn-absent"
-              onClick={() => onSetWallpaper(null)}
-            >
-              <RotateCcw size={14} /> Use Animated Theme
-            </button>
+            <>
+              <button
+                type="button"
+                className={`btn btn-sm ${adaptWallpaperColors ? 'btn-primary' : ''}`}
+                onClick={onToggleAdaptWallpaperColors}
+              >
+                <Palette size={14} /> Adapt Colors to Wallpaper:{' '}
+                {adaptWallpaperColors ? 'On' : 'Off'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-absent"
+                onClick={() => onSetWallpaper(null)}
+              >
+                <RotateCcw size={14} /> Use Animated Theme
+              </button>
+            </>
           )}
         </div>
 
