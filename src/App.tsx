@@ -1,13 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Calendar, CheckCircle2, Home, Moon, Sun, User } from 'lucide-react';
+import { CheckCircle2, Moon, Sun } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthView } from './components/AuthView';
+import { BottomDock } from './components/BottomDock';
 import { HomeDashboard } from './components/HomeDashboard';
 import { BgThemeId, MarbleWaterBg, SavedWallpaper } from './components/MarbleWaterBg';
 import { MassBunkLogo } from './components/MassBunkLogo';
 import { ProfilePage } from './components/ProfilePage';
 import { SchedulePage } from './components/SchedulePage';
-import { TabPager } from './components/TabPager';
+import { PagerTab, TabPager } from './components/TabPager';
 import { getOfficialTimetable } from './data/timetables';
 import { AttendanceStatus, SectionTimetable, StudentStore, TimetablePeriod } from './types';
 import {
@@ -37,8 +38,6 @@ import {
   setCachedMe,
 } from './utils/api';
 
-type Tab = 'home' | 'schedule' | 'profile';
-
 export const App: React.FC = () => {
   const [store, setStore] = useState<StudentStore | null>(() =>
     getAuthToken() ? getCachedMe() : null
@@ -49,7 +48,9 @@ export const App: React.FC = () => {
   const [initializing, setInitializing] = useState(() =>
     Boolean(getAuthToken() && !getCachedMe())
   );
-  const [tab, setTab] = useState<Tab>('home');
+  const [tab, setTab] = useState<PagerTab>('home');
+  const [pageLiveProgress, setPageLiveProgress] = useState<number | null>(null);
+  const [dockScrubProgress, setDockScrubProgress] = useState<number | null>(null);
   const [timetable, setTimetable] = useState<SectionTimetable>(() => {
     const cached = getAuthToken() ? getCachedMe() : null;
     const sec = cached?.profile.section ?? 'B';
@@ -530,7 +531,7 @@ export const App: React.FC = () => {
     );
   }
 
-  const selectNavTab = (nextTab: Tab) => {
+  const selectNavTab = (nextTab: PagerTab) => {
     if (nextTab === tab) {
       const pane = document.querySelector(`[data-tab-pane="${nextTab}"]`);
       pane?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -584,6 +585,8 @@ export const App: React.FC = () => {
       <TabPager
         activeTab={tab}
         onChangeTab={setTab}
+        scrubProgress={dockScrubProgress}
+        onLiveProgress={setPageLiveProgress}
         homeNode={
           <HomeDashboard
             store={store}
@@ -670,34 +673,12 @@ export const App: React.FC = () => {
         }
       />
 
-      <nav className="bottom-nav" aria-label="Primary navigation">
-        <div className="bottom-nav-inner">
-          <button
-            type="button"
-            className={`nav-item ${tab === 'home' ? 'active' : ''}`}
-            onClick={() => selectNavTab('home')}
-          >
-            <Home size={19} />
-            <span>Home</span>
-          </button>
-          <button
-            type="button"
-            className={`nav-item ${tab === 'schedule' ? 'active' : ''}`}
-            onClick={() => selectNavTab('schedule')}
-          >
-            <Calendar size={19} />
-            <span>Schedule</span>
-          </button>
-          <button
-            type="button"
-            className={`nav-item ${tab === 'profile' ? 'active' : ''}`}
-            onClick={() => selectNavTab('profile')}
-          >
-            <User size={19} />
-            <span>Profile</span>
-          </button>
-        </div>
-      </nav>
+      <BottomDock
+        activeTab={tab}
+        pageLiveProgress={pageLiveProgress}
+        onSelectTab={selectNavTab}
+        onScrubProgress={setDockScrubProgress}
+      />
     </div>
   );
 };

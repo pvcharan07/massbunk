@@ -1,12 +1,16 @@
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 
 export type PagerTab = 'home' | 'schedule' | 'profile';
 
-const TAB_ORDER: PagerTab[] = ['home', 'schedule', 'profile'];
+export const PAGER_TABS: PagerTab[] = ['home', 'schedule', 'profile'];
 
 interface TabPagerProps {
   activeTab: PagerTab;
   onChangeTab: (tab: PagerTab) => void;
+  /** External continuous scrub progress in [0, 2] from BottomDock, or null when idle. */
+  scrubProgress: number | null;
+  /** Reports continuous touch swipe progress in [0, 2] so BottomDock gloss pill tracks in lockstep. */
+  onLiveProgress?: (progress: number | null) => void;
   homeNode: React.ReactNode;
   scheduleNode: React.ReactNode;
   profileNode: React.ReactNode;
@@ -30,18 +34,26 @@ function hasHorizontalScrollAncestor(target: EventTarget | null, stopAt: HTMLEle
   return false;
 }
 
+function applyTrackTransform(track: HTMLElement, xPx: number, animate: boolean) {
+  track.style.transition = animate
+    ? 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)'
+    : 'none';
+  track.style.transform = `translate3d(${Math.round(xPx)}px, 0, 0)`;
+}
+
 export const TabPager: React.FC<TabPagerProps> = ({
   activeTab,
   onChangeTab,
+  scrubProgress,
+  onLiveProgress,
   homeNode,
   scheduleNode,
   profileNode,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const prevIdxRef = useRef<number>(TAB_ORDER.indexOf(activeTab));
-  const releaseOffsetRef = useRef<number>(0);
-  const activeAnimRef = useRef<Animation | null>(null);
+  const widthRef = useRef<number>(typeof window !== 'undefined' ? window.innerWidth : 390);
+  const prevIdxRef = useRef<number>(PAGER_TABS.indexOf(activeTab));
 
   const gestureRef = useRef<{
     active: boolean;
@@ -59,49 +71,57 @@ export const TabPager: React.FC<TabPagerProps> = ({
     lock: null,
   });
 
-  const activeIdx = TAB_ORDER.indexOf(activeTab);
+  const activeIdx = PAGER_TABS.indexOf(activeTab);
 
-  // FLIP slide animation between tabs without leaving a lingering GPU transform when settled
-  useLayoutEffect(() => {
-    const prevIdx = prevIdxRef.current;
-    prevIdxRef.current = activeIdx;
-    const track = trackRef.current;
-    const viewport = viewportRef.current;
-    const releaseDx = releaseOffsetRef.current;
-    releaseOffsetRef.current = 0;
-
-    if (!track || !viewport || prevIdx === activeIdx) return;
-
-    activeAnimRef.current?.cancel();
-    activeAnimRef.current = null;
-
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      return;
-    }
-
-    const width = viewport.clientWidth || window.innerWidth || 390;
-    const startOffsetPx = (prevIdx - activeIdx) * width + releaseDx;
-
-    const anim = track.animate(
-      [
-        { transform: `translate3d(${startOffsetPx}px, 0, 0)` },
-        { transform: 'translate3d(0px, 0, 0)' },
-      ],
-      {
-        duration: 260,
-        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-      }
-    );
-    activeAnimRef.current = anim;
-    anim.onfinish = () => {
-      if (activeAnimRef.current === anim) {
-        activeAnimRef.current = null;
+  // Track exact integer viewport width so settled tabs always land on whole pixels (zero text blur)
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const syncWidth = () => {
+      const w = Math.round(vp.clientWidth || window.innerWidth || 390);
+      widthRef.current = w;
+      const track = trackRef.current;
+      if (track && scrubProgress === null && !gestureRef.current.active) {
+        applyTrackTransform(track, -activeIdx * w, false);
       }
     };
-  }, [activeIdx]);
+    syncWidth();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncWidth) : null;
+    ro?.observe(vp);
+    window.addEventListener('resize', syncWidth);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', syncWidth);
+    };
+  }, [activeIdx, scrubProgress]);
+
+  // Smoothly slide between linked pages whenever activeTab changes
+  useLayoutEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    const w = Math.round(viewportRef.current?.clientWidth || widthRef.current || 390);
+    widthRef.current = w;
+    const prevIdx = prevIdxRef.current;
+    prevIdxRef.current = activeIdx;
+
+    if (scrubProgress !== null) return;
+
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const shouldAnimate = prevIdx !== activeIdx && !reduceMotion;
+    applyTrackTransform(track, -activeIdx * w, shouldAnimate);
+  }, [activeIdx, scrubProgress]);
+
+  // Continuous live glide while user scrubs the BottomDock long-press iOS gloss pill
+  useLayoutEffect(() => {
+    if (scrubProgress === null) return;
+    const track = trackRef.current;
+    if (!track) return;
+    const w = Math.round(viewportRef.current?.clientWidth || widthRef.current || 390);
+    applyTrackTransform(track, -scrubProgress * w, false);
+  }, [scrubProgress]);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (e.touches.length !== 1) return;
+    if (e.touches.length !== 1 || scrubProgress !== null) return;
     if (hasHorizontalScrollAncestor(e.target, viewportRef.current)) return;
 
     const touch = e.touches[0];
@@ -125,24 +145,26 @@ export const TabPager: React.FC<TabPagerProps> = ({
 
     if (!g.lock) {
       if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-      if (Math.abs(dy) >= Math.abs(dx) * 0.9) {
+      if (Math.abs(dy) >= Math.abs(dx) * 0.95) {
         g.lock = 'vertical';
         g.active = false;
         return;
       }
       g.lock = 'horizontal';
-      activeAnimRef.current?.cancel();
-      activeAnimRef.current = null;
     }
 
     if (g.lock === 'horizontal' && trackRef.current) {
-      // Soft edge resistance when swiping past Home (left) or Profile (right)
+      const w = Math.round(viewportRef.current?.clientWidth || widthRef.current || 390);
       let clampedDx = dx;
-      if ((activeIdx === 0 && dx > 0) || (activeIdx === TAB_ORDER.length - 1 && dx < 0)) {
-        clampedDx = dx * 0.25;
+      if ((activeIdx === 0 && dx > 0) || (activeIdx === PAGER_TABS.length - 1 && dx < 0)) {
+        clampedDx = dx * 0.22;
       }
       g.lastDx = clampedDx;
-      trackRef.current.style.transform = `translate3d(${clampedDx}px, 0, 0)`;
+      const basePx = -activeIdx * w + clampedDx;
+      applyTrackTransform(trackRef.current, basePx, false);
+
+      const liveProg = Math.min(2, Math.max(0, activeIdx - clampedDx / Math.max(1, w)));
+      onLiveProgress?.(liveProg);
     }
   };
 
@@ -156,35 +178,25 @@ export const TabPager: React.FC<TabPagerProps> = ({
     g.lock = null;
     g.lastDx = 0;
 
-    const track = trackRef.current;
-    const viewport = viewportRef.current;
-    if (!track || !wasHorizontal) return;
+    onLiveProgress?.(null);
+    if (!wasHorizontal) return;
 
-    track.style.transform = '';
-
-    const width = viewport?.clientWidth || window.innerWidth || 390;
-    const velocity = dx / elapsed; // px per ms
-    const passedDistance = Math.abs(dx) > Math.min(88, width * 0.23);
-    const passedVelocity = Math.abs(velocity) > 0.36 && Math.abs(dx) > 22;
+    const w = Math.round(viewportRef.current?.clientWidth || widthRef.current || 390);
+    const velocity = dx / elapsed;
+    const passedDistance = Math.abs(dx) > Math.min(82, w * 0.22);
+    const passedVelocity = Math.abs(velocity) > 0.34 && Math.abs(dx) > 20;
 
     let nextIdx = activeIdx;
     if (passedDistance || passedVelocity) {
-      if (dx < 0 && activeIdx < TAB_ORDER.length - 1) nextIdx = activeIdx + 1;
+      if (dx < 0 && activeIdx < PAGER_TABS.length - 1) nextIdx = activeIdx + 1;
       else if (dx > 0 && activeIdx > 0) nextIdx = activeIdx - 1;
     }
 
     if (nextIdx !== activeIdx) {
-      releaseOffsetRef.current = dx;
-      onChangeTab(TAB_ORDER[nextIdx]);
-    } else if (Math.abs(dx) > 2 && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      activeAnimRef.current?.cancel();
-      activeAnimRef.current = track.animate(
-        [
-          { transform: `translate3d(${dx}px, 0, 0)` },
-          { transform: 'translate3d(0px, 0, 0)' },
-        ],
-        { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-      );
+      onChangeTab(PAGER_TABS[nextIdx]);
+    } else if (trackRef.current) {
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      applyTrackTransform(trackRef.current, -activeIdx * w, !reduceMotion);
     }
   };
 
@@ -197,11 +209,7 @@ export const TabPager: React.FC<TabPagerProps> = ({
       onTouchEnd={finishGesture}
       onTouchCancel={finishGesture}
     >
-      <div
-        ref={trackRef}
-        className="tab-pager-track"
-        style={{ marginLeft: `-${activeIdx * 100}%` }}
-      >
+      <div ref={trackRef} className="tab-pager-track">
         <section
           className="tab-pane"
           aria-hidden={activeTab !== 'home'}
