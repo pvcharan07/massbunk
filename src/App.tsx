@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Calendar, CheckCircle2, Home, Moon, Sun, User } from 'lucide-react';
+import { AdminPanel } from './components/AdminPanel';
 import { AuthView } from './components/AuthView';
 import { HomeDashboard } from './components/HomeDashboard';
 import { MarbleWaterBg } from './components/MarbleWaterBg';
@@ -17,9 +18,11 @@ import {
   apiUndoSubmitDay,
   apiUpdateProfile,
   getAuthToken,
+  getAdminToken,
   getCachedMe,
   getCachedTimetable,
   saveLastLoginHints,
+  setAdminToken,
   setAuthToken,
   setCachedMe,
 } from './utils/api';
@@ -29,6 +32,9 @@ type Tab = 'home' | 'schedule' | 'profile';
 export const App: React.FC = () => {
   const [store, setStore] = useState<StudentStore | null>(() =>
     getAuthToken() ? getCachedMe() : null
+  );
+  const [adminEmail, setAdminEmail] = useState<string | null>(() =>
+    getAdminToken() ? 'pvcharan975@gmail.com' : null
   );
   const [initializing, setInitializing] = useState(() =>
     Boolean(getAuthToken() && !getCachedMe())
@@ -223,6 +229,21 @@ export const App: React.FC = () => {
     </button>
   );
 
+  if (adminEmail) {
+    return (
+      <>
+        <MarbleWaterBg theme={theme} />
+        <AdminPanel
+          adminEmail={adminEmail}
+          onSignOut={() => {
+            setAdminToken(null);
+            setAdminEmail(null);
+          }}
+        />
+      </>
+    );
+  }
+
   if (!store) {
     return (
       <>
@@ -230,7 +251,10 @@ export const App: React.FC = () => {
         <div style={{ position: 'fixed', top: 12, right: 12, zIndex: 50 }}>
           {renderThemeButton()}
         </div>
-        <AuthView onAuthenticated={handleAuthenticated} />
+        <AuthView
+          onAuthenticated={handleAuthenticated}
+          onAdminAuthenticated={(email) => setAdminEmail(email)}
+        />
       </>
     );
   }

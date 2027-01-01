@@ -1,17 +1,18 @@
 import React, { useState } from 'react';
 import {
+  Award,
   Building2,
   CalendarRange,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
+  Edit3,
+  GraduationCap,
+  Hash,
   LogOut,
   Mail,
   RotateCcw,
   Save,
   ShieldCheck,
-  Sliders,
-  User,
+  X,
 } from 'lucide-react';
 import { SectionId, SectionTimetable, StudentStore } from '../types';
 import { deriveLastWorkingDayFromEffective } from '../utils/attendance';
@@ -30,19 +31,20 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   onSignOut,
 }) => {
   const { profile } = store;
+  const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(profile.name);
   const [targetPercentage, setTargetPercentage] = useState(String(profile.targetPercentage));
   const [lastWorkingDay, setLastWorkingDay] = useState(profile.lastWorkingDay);
   const [section, setSection] = useState<SectionId>(profile.section);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
-  const [showSystemDetails, setShowSystemDetails] = useState(false);
 
-  const initials = profile.name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
-    .join('') || 'MB';
+  const initials =
+    profile.name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('') || 'MB';
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,129 +55,184 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       lastWorkingDay: lastWorkingDay || deriveLastWorkingDayFromEffective(timetable.effectiveFrom),
       section,
     });
+    setIsEditing(false);
     setSavedMsg('Profile settings saved.');
     setTimeout(() => setSavedMsg(null), 3000);
   };
 
   return (
-    <div className="container">
-      {/* Modern Hero Identity Card */}
-      <div className="card hero-glass">
+    <div className="container" style={{ maxWidth: 680 }}>
+      {/* Centered Rounded Avatar + Name Below + Full Details Below */}
+      <div className="card hero-glass" style={{ textAlign: 'center', padding: '24px 18px' }}>
+        <div
+          className="brand-logo"
+          style={{
+            width: 84,
+            height: 84,
+            borderRadius: '50%',
+            margin: '0 auto 12px',
+            fontSize: 28,
+            border: '3px solid rgba(255, 255, 255, 0.45)',
+          }}
+        >
+          {initials}
+        </div>
+
+        <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>{profile.name}</h2>
+
         <div
           style={{
             display: 'flex',
+            justifyContent: 'center',
             alignItems: 'center',
-            justifyContent: 'space-between',
+            gap: 8,
             flexWrap: 'wrap',
-            gap: 14,
+            marginTop: 8,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
-            <div
-              className="brand-logo"
-              style={{
-                width: 58,
-                height: 58,
-                borderRadius: 18,
-                fontSize: 20,
-                flexShrink: 0,
+          <span className="badge badge-primary mono">{profile.rollNumber}</span>
+          <span className="badge badge-neutral">AI&amp;DS · Section {profile.section}</span>
+          <span className="badge badge-neutral">III B.Tech II-Sem</span>
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'center',
+            gap: 10,
+            marginTop: 16,
+            flexWrap: 'wrap',
+          }}
+        >
+          {!isEditing && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                setName(profile.name);
+                setTargetPercentage(String(profile.targetPercentage));
+                setLastWorkingDay(profile.lastWorkingDay);
+                setSection(profile.section);
+                setIsEditing(true);
               }}
             >
-              {initials}
-            </div>
-            <div style={{ minWidth: 0 }}>
-              <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, lineHeight: 1.2 }}>
-                {profile.name}
-              </h2>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  flexWrap: 'wrap',
-                  marginTop: 4,
-                  fontSize: 12,
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                <span className="badge badge-primary mono">{profile.rollNumber}</span>
-                <span className="badge badge-neutral">AI&amp;DS · Sec {profile.section}</span>
-              </div>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  marginTop: 6,
-                  fontSize: 12,
-                  color: 'var(--text-muted)',
-                  wordBreak: 'break-all',
-                }}
-              >
-                <Mail size={12} style={{ flexShrink: 0 }} />
-                <span>{profile.email}</span>
-              </div>
-            </div>
-          </div>
-
-          <button type="button" className="btn btn-absent btn-sm" onClick={onSignOut}>
+              <Edit3 size={14} /> Edit Profile
+            </button>
+          )}
+          <button type="button" className="btn btn-sm btn-absent" onClick={onSignOut}>
             <LogOut size={14} /> Sign Out
           </button>
         </div>
-
-        {/* Clean 3-pill summary bar */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-            gap: 8,
-            marginTop: 14,
-            paddingTop: 12,
-            borderTop: '1px solid var(--border)',
-          }}
-        >
-          <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)' }}>TARGET</div>
-            <div className="mono" style={{ fontSize: 15, fontWeight: 800, color: 'var(--primary)' }}>
-              {profile.targetPercentage}%
-            </div>
-          </div>
-          <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)' }}>DETENTION</div>
-            <div className="mono" style={{ fontSize: 15, fontWeight: 800, color: 'var(--rose)' }}>
-              &lt;75%
-            </div>
-          </div>
-          <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)' }}>ROOM</div>
-            <div className="mono" style={{ fontSize: 15, fontWeight: 800 }}>
-              {timetable.roomNo}
-            </div>
-          </div>
-        </div>
       </div>
 
-      {/* Main Settings + Timetable Info */}
-      <div className="grid-2" style={{ alignItems: 'start' }}>
+      {savedMsg && (
+        <div className="alert alert-success">
+          <CheckCircle2 size={16} />
+          <span>{savedMsg}</span>
+        </div>
+      )}
+
+      {/* Full Student Details Below (Read-only unless Edit Profile clicked) */}
+      {!isEditing ? (
         <div className="card">
           <div className="card-header">
             <h3 className="card-title">
-              <Sliders size={18} /> Preferences &amp; Section
+              <GraduationCap size={18} /> Full Student Details
             </h3>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {[
+              { icon: <Hash size={14} />, label: 'Roll Number', value: profile.rollNumber, mono: true },
+              { icon: <Mail size={14} />, label: 'Personal Email', value: profile.email, mono: true },
+              {
+                icon: <GraduationCap size={14} />,
+                label: 'Year & Semester',
+                value: 'III Year B.Tech · II-Semester',
+              },
+              {
+                icon: <CalendarRange size={14} />,
+                label: 'Academic Year',
+                value: `${timetable.academicYear} (Batch ${timetable.batch})`,
+                mono: true,
+              },
+              {
+                icon: <Building2 size={14} />,
+                label: 'Branch & Section',
+                value: `AI & Data Science · Section ${profile.section} (Room ${timetable.roomNo})`,
+              },
+              {
+                icon: <Award size={14} />,
+                label: 'Attendance Policy',
+                value: `Target ${profile.targetPercentage}% · Detention <75%`,
+                mono: true,
+              },
+              {
+                icon: <CalendarRange size={14} />,
+                label: 'Semester Dates',
+                value: `${timetable.effectiveFrom} → ${profile.lastWorkingDay}`,
+                mono: true,
+              },
+              {
+                icon: <ShieldCheck size={14} />,
+                label: 'Regulation & Sync',
+                value: `${timetable.regulation} · Real-Time Persistent Login`,
+              },
+            ].map((row) => (
+              <div
+                key={row.label}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 12,
+                  padding: '11px 12px',
+                  borderRadius: 12,
+                  background: 'var(--surface-muted)',
+                  border: '1px solid var(--border)',
+                  fontSize: 13,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    color: 'var(--text-muted)',
+                    fontWeight: 600,
+                  }}
+                >
+                  {row.icon}
+                  {row.label}
+                </span>
+                <span className={row.mono ? 'mono' : ''} style={{ fontWeight: 700, textAlign: 'right' }}>
+                  {row.value}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="card">
+          <div className="card-header">
+            <h3 className="card-title">
+              <Edit3 size={18} /> Edit Profile &amp; Preferences
+            </h3>
+            <button type="button" className="btn btn-sm" onClick={() => setIsEditing(false)}>
+              <X size={14} /> Cancel
+            </button>
           </div>
 
           <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="field">
-              <label htmlFor="profile-name">Display Name</label>
-              <div style={{ position: 'relative' }}>
-                <input
-                  id="profile-name"
-                  className="input"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Your full name"
-                />
-              </div>
+              <label htmlFor="profile-name">Student Name</label>
+              <input
+                id="profile-name"
+                className="input"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
             </div>
 
             <div className="field">
@@ -188,13 +245,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     className={`btn ${section === sec ? 'btn-primary' : ''}`}
                     onClick={() => setSection(sec)}
                   >
-                    Section {sec}
+                    AI&amp;DS Section {sec}
                   </button>
                 ))}
               </div>
-              <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                Changes your active timetable only; your records stay private.
-              </span>
             </div>
 
             <div className="grid-2">
@@ -224,7 +278,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   <button
                     type="button"
                     className="btn btn-sm"
-                    title="Auto-calculate from timetable W.e.f date"
+                    title="Auto from timetable"
                     onClick={() =>
                       setLastWorkingDay(deriveLastWorkingDayFromEffective(timetable.effectiveFrom))
                     }
@@ -236,119 +290,17 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </div>
             </div>
 
-            {savedMsg && (
-              <div className="alert alert-success">
-                <CheckCircle2 size={16} />
-                <span>{savedMsg}</span>
-              </div>
-            )}
-
-            <button type="submit" className="btn btn-primary">
-              <Save size={15} /> Save Preferences
-            </button>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button type="button" className="btn" onClick={() => setIsEditing(false)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary">
+                <Save size={15} /> Save Changes
+              </button>
+            </div>
           </form>
         </div>
-
-        {/* Clean Key-Value Settings Card */}
-        <div className="card">
-          <div className="card-header">
-            <h3 className="card-title">
-              <Building2 size={18} /> Academic &amp; Timetable Details
-            </h3>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {[
-              {
-                icon: <User size={14} />,
-                label: 'Branch',
-                value: timetable.branchLabel,
-              },
-              {
-                icon: <CalendarRange size={14} />,
-                label: 'Academic Year',
-                value: timetable.academicYear,
-                mono: true,
-              },
-              {
-                icon: <CalendarRange size={14} />,
-                label: 'Batch & Reg',
-                value: `${timetable.batch} · ${timetable.regulation}`,
-                mono: true,
-              },
-              {
-                icon: <CalendarRange size={14} />,
-                label: 'Effective From',
-                value: timetable.effectiveFrom,
-                mono: true,
-              },
-              {
-                icon: <ShieldCheck size={14} />,
-                label: 'Session & Sync',
-                value: 'Persistent Login · Live Sync',
-              },
-            ].map((row) => (
-              <div
-                key={row.label}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 10,
-                  padding: '10px 12px',
-                  borderRadius: 12,
-                  background: 'var(--surface-muted)',
-                  border: '1px solid var(--border)',
-                  fontSize: 12.5,
-                }}
-              >
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    color: 'var(--text-muted)',
-                    fontWeight: 600,
-                  }}
-                >
-                  {row.icon}
-                  {row.label}
-                </span>
-                <span
-                  className={row.mono ? 'mono' : ''}
-                  style={{ fontWeight: 700, textAlign: 'right' }}
-                >
-                  {row.value}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <div style={{ marginTop: 12 }}>
-            <button
-              type="button"
-              className="btn btn-sm"
-              style={{ width: '100%', justifyContent: 'space-between' }}
-              onClick={() => setShowSystemDetails((v) => !v)}
-            >
-              <span>Integration &amp; Policy Notes</span>
-              {showSystemDetails ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
-            {showSystemDetails && (
-              <div className="alert alert-info" style={{ marginTop: 8, fontSize: 12 }}>
-                <div>
-                  <strong>Active Stack:</strong> Node.js + SQLite with real-time SSE sync and
-                  session authentication.
-                  <div style={{ marginTop: 4 }}>
-                    <strong>Not connected:</strong> College ERP attendance sync and SMTP email
-                    verification delivery.
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+      )}
     </div>
   );
 };

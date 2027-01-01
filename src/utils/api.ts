@@ -204,3 +204,95 @@ export async function apiResetSectionTimetable(section: SectionId): Promise<Sect
   await apiFetch(`/api/timetables/${section}/reset`, { method: 'POST' });
   return getOfficialTimetable(section);
 }
+
+// Admin API
+const ADMIN_TOKEN_KEY = 'massbunk_admin_token_v1';
+
+export function getAdminToken(): string | null {
+  return localStorage.getItem(ADMIN_TOKEN_KEY);
+}
+
+export function setAdminToken(token: string | null): void {
+  if (token) localStorage.setItem(ADMIN_TOKEN_KEY, token);
+  else localStorage.removeItem(ADMIN_TOKEN_KEY);
+}
+
+export interface AdminRosterEntry {
+  rollNumber: string;
+  registered: boolean;
+  name: string | null;
+  email: string | null;
+  passwordStatus: string | null;
+  section: SectionId | null;
+  targetPercentage: number | null;
+  lastWorkingDay: string | null;
+  createdAt: string | null;
+  recordedPeriods: number;
+  presentPeriods: number;
+  absentPeriods: number;
+  submittedDays: number;
+}
+
+export interface AdminOverview {
+  adminEmail: string;
+  totalAllowed: number;
+  registeredCount: number;
+  unregisteredCount: number;
+  roster: AdminRosterEntry[];
+  feedbacks: Array<{
+    id: string;
+    rollNumber: string;
+    message: string;
+    createdAt: string;
+  }>;
+}
+
+async function adminFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
+  const token = getAdminToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((options.headers as Record<string, string>) || {}),
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(url, { ...options, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || `Admin request failed (${res.status})`) as Error & {
+      status?: number;
+    };
+    err.status = res.status;
+    throw err;
+  }
+  return data as T;
+}
+
+export async function apiAdminLogin(email: string, password: string): Promise<{ adminToken: string; email: string }> {
+  const res = await adminFetch<{ adminToken: string; email: string }>('/api/admin/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+  setAdminToken(res.adminToken);
+  return res;
+}
+
+export async function apiAdminLogout(): Promise<void> {
+  try {
+    await adminFetch('/api/admin/logout', { method: 'POST' });
+  } finally {
+    setAdminToken(null);
+  }
+}
+
+export async function apiAdminOverview(): Promise<AdminOverview> {
+  return adminFetch<AdminOverview>('/api/admin/overview');
+}
+
+export async function apiAdminResetStudentPassword(
+  rollNumber: string,
+  newPassword: string
+): Promise<void> {
+  await adminFetch('/api/admin/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ rollNumber, newPassword }),
+  });
+}

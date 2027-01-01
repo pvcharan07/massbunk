@@ -5,7 +5,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { isValidAllowedRollNumber, isValidEmail, normalizeRollNumber } from './rollValidation.mjs';
+import { generateAllowedRollNumbers, isValidAllowedRollNumber, isValidEmail, normalizeRollNumber } from './rollValidation.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -73,7 +73,32 @@ db.exec(`
     PRIMARY KEY (roll_number, date_iso),
     FOREIGN KEY (roll_number) REFERENCES students(roll_number) ON DELETE CASCADE
   );
+
+  CREATE TABLE IF NOT EXISTS admin_sessions (
+    token TEXT PRIMARY KEY,
+    email TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
 `);
+
+const ADMIN_EMAIL = (process.env.MASSBUNK_ADMIN_EMAIL || 'pvcharan975@gmail.com').toLowerCase();
+const ADMIN_PASSWORD = process.env.MASSBUNK_ADMIN_PASSWORD || 'pvcharan12345PV';
+const ALL_ALLOWED_ROLLS = generateAllowedRollNumbers();
+
+function safeCompareStrings(a, b) {
+  const bufA = crypto.createHash('sha256').update(String(a)).digest();
+  const bufB = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function getAuthenticatedAdmin(req) {
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  if (!token) return null;
+  const row = db.prepare('SELECT email FROM admin_sessions WHERE token = ?').get(token);
+  return row ? { email: row.email, token } : null;
+}
 
 // Automatically align legacy default 2026-11-11 to the active timetable semester end (2027-03-31)
 db.prepare("UPDATE students SET last_working_day = '2027-03-31' WHERE last_working_day = '2026-11-11'").run();
@@ -407,7 +432,142 @@ const server = http.createServer(async (req, res) => {
       if (auth) {
         db.prepare('DELETE FROM sessions WHERE token = ?').run(auth.token);
       }
-      return sendJson(res, 200, { ok: true });
+      return sendJson(res, 200, { ok: true }, req);
+    }
+
+    // Admin Auth & Overview Endpoints
+    if (pathname === '/api/admin/login' && req.method === 'POST') {
+      const body = await readBody(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      if (!safeCompareStrings(email, ADMIN_EMAIL) || !safeCompareStrings(password, ADMIN_PASSWORD)) {
+        return sendJson(res, 401, { error: 'Invalid admin email or password.' }, req);
+      }
+      const token = crypto.randomBytes(32).toString('hex');
+      db.prepare('INSERT INTO admin_sessions (token, email, created_at) VALUES (?, ?, ?)').run(
+        token,
+        ADMIN_EMAIL,
+        new Date().toISOString()
+      );
+      return sendJson(res, 200, { adminToken: token, email: ADMIN_EMAIL }, req);
+    }
+
+    if (pathname === '/api/admin/logout' && req.method === 'POST') {
+      const admin = getAuthenticatedAdmin(req);
+      if (admin) {
+        db.prepare('DELETE FROM admin_sessions WHERE token = ?').run(admin.token);
+      }
+      return sendJson(res, 200, { ok: true }, req);
+    }
+
+    if (pathname.startsWith('/api/admin/')) {
+      const admin = getAuthenticatedAdmin(req);
+      if (!admin) {
+        return sendJson(res, 401, { error: 'Admin authorization required.' }, req);
+      }
+
+      if (pathname === '/api/admin/overview' && req.method === 'GET') {
+        const students = db
+          .prepare(
+            'SELECT roll_number, email, name, password_hash, section, target_percentage, last_working_day, created_at FROM students'
+          )
+          .all();
+        const attAgg = db
+          .prepare(
+            `SELECT roll_number,
+                    COUNT(*) AS total_recorded,
+                    SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) AS present_count,
+                    SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) AS absent_count
+             FROM attendance GROUP BY roll_number`
+          )
+          .all();
+        const subAgg = db
+          .prepare('SELECT roll_number, COUNT(*) AS submitted_days FROM day_submissions GROUP BY roll_number')
+          .all();
+        const feedbacks = db
+          .prepare(
+            'SELECT id, roll_number, message, created_at FROM feedback ORDER BY created_at DESC'
+          )
+          .all();
+
+        const studentMap = new Map(students.map((s) => [s.roll_number, s]));
+        const attMap = new Map(attAgg.map((a) => [a.roll_number, a]));
+        const subMap = new Map(subAgg.map((s) => [s.roll_number, s.submitted_days]));
+
+        const roster = ALL_ALLOWED_ROLLS.map((roll) => {
+          const st = studentMap.get(roll);
+          const att = attMap.get(roll);
+          if (!st) {
+            return {
+              rollNumber: roll,
+              registered: false,
+              name: null,
+              email: null,
+              passwordStatus: null,
+              section: null,
+              targetPercentage: null,
+              lastWorkingDay: null,
+              createdAt: null,
+              recordedPeriods: 0,
+              presentPeriods: 0,
+              absentPeriods: 0,
+              submittedDays: 0,
+            };
+          }
+          return {
+            rollNumber: roll,
+            registered: true,
+            name: st.name,
+            email: st.email,
+            passwordStatus: `Hashed (scrypt ${String(st.password_hash).slice(0, 8)}…)`,
+            section: st.section,
+            targetPercentage: st.target_percentage,
+            lastWorkingDay: st.last_working_day,
+            createdAt: st.created_at,
+            recordedPeriods: Number(att?.total_recorded || 0),
+            presentPeriods: Number(att?.present_count || 0),
+            absentPeriods: Number(att?.absent_count || 0),
+            submittedDays: Number(subMap.get(roll) || 0),
+          };
+        });
+
+        return sendJson(
+          res,
+          200,
+          {
+            adminEmail: admin.email,
+            totalAllowed: ALL_ALLOWED_ROLLS.length,
+            registeredCount: students.length,
+            unregisteredCount: ALL_ALLOWED_ROLLS.length - students.length,
+            roster,
+            feedbacks: feedbacks.map((f) => ({
+              id: f.id,
+              rollNumber: f.roll_number,
+              message: f.message,
+              createdAt: f.created_at,
+            })),
+          },
+          req
+        );
+      }
+
+      if (pathname === '/api/admin/reset-password' && req.method === 'POST') {
+        const body = await readBody(req);
+        const roll = normalizeRollNumber(body.rollNumber);
+        const newPassword = String(body.newPassword || '');
+        if (!isValidAllowedRollNumber(roll) || newPassword.length < 4) {
+          return sendJson(res, 400, { error: 'Valid roll number and password (min 4 chars) required.' }, req);
+        }
+        const exists = db.prepare('SELECT roll_number FROM students WHERE roll_number = ?').get(roll);
+        if (!exists) return sendJson(res, 404, { error: 'Student is not registered.' }, req);
+        db.prepare('UPDATE students SET password_hash = ? WHERE roll_number = ?').run(
+          hashPassword(newPassword),
+          roll
+        );
+        return sendJson(res, 200, { ok: true }, req);
+      }
+
+      return sendJson(res, 404, { error: 'Admin endpoint not found.' }, req);
     }
 
     // Protected routes below

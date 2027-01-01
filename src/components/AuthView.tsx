@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { AlertCircle, CheckCircle2, Lock, LogIn, UserPlus } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Lock, LogIn, Shield, UserPlus } from 'lucide-react';
 import { SectionId, StudentStore } from '../types';
-import { apiLogin, apiRegister, getLastLoginHints } from '../utils/api';
+import { apiAdminLogin, apiLogin, apiRegister, getLastLoginHints } from '../utils/api';
 import {
   ALLOWED_ROLL_NUMBERS,
   isValidAllowedRollNumber,
@@ -12,10 +12,14 @@ import {
 
 interface AuthViewProps {
   onAuthenticated: (store: StudentStore) => void;
+  onAdminAuthenticated: (adminEmail: string) => void;
 }
 
-export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+export const AuthView: React.FC<AuthViewProps> = ({
+  onAuthenticated,
+  onAdminAuthenticated,
+}) => {
+  const [mode, setMode] = useState<'login' | 'register' | 'admin'>('login');
   const [rollNumber, setRollNumber] = useState(() => getLastLoginHints()?.rollNumber ?? '');
   const [email, setEmail] = useState(() => getLastLoginHints()?.email ?? '');
   const [name, setName] = useState('');
@@ -39,6 +43,19 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (mode === 'admin') {
+      setLoading(true);
+      try {
+        const res = await apiAdminLogin(email.trim().toLowerCase(), password);
+        onAdminAuthenticated(res.email);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Admin login failed.');
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
 
     if (!isValidAllowedRollNumber(normalizedRoll)) {
       setError(
@@ -106,62 +123,76 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
         </div>
 
         <div className="card">
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 18 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, marginBottom: 18 }}>
             <button
               type="button"
-              className={`btn ${mode === 'login' ? 'btn-primary' : ''}`}
+              className={`btn btn-sm ${mode === 'login' ? 'btn-primary' : ''}`}
               onClick={() => {
                 setMode('login');
                 setError(null);
               }}
             >
-              <LogIn size={15} /> Sign In
+              <LogIn size={14} /> Sign In
             </button>
             <button
               type="button"
-              className={`btn ${mode === 'register' ? 'btn-primary' : ''}`}
+              className={`btn btn-sm ${mode === 'register' ? 'btn-primary' : ''}`}
               onClick={() => {
                 setMode('register');
                 setError(null);
               }}
             >
-              <UserPlus size={15} /> Register
+              <UserPlus size={14} /> Register
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${mode === 'admin' ? 'btn-primary' : ''}`}
+              onClick={() => {
+                setMode('admin');
+                setEmail('');
+                setPassword('');
+                setError(null);
+              }}
+            >
+              <Shield size={14} /> Admin
             </button>
           </div>
 
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div className="field">
-              <label htmlFor="roll-input">Roll Number (Allowed AI &amp; DS Batch Only)</label>
-              <input
-                id="roll-input"
-                list="allowed-rolls"
-                className="input mono"
-                placeholder="e.g. 24HM1A3001 or 24HM1A30A5"
-                value={rollNumber}
-                onChange={(e) => handleRollChange(e.target.value)}
-                required
-              />
-              <datalist id="allowed-rolls">
-                {ALLOWED_ROLL_NUMBERS.map((r) => (
-                  <option key={r} value={r} />
-                ))}
-              </datalist>
-              <div style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
-                {rollNumber.length === 0 ? (
-                  <span style={{ color: 'var(--text-muted)' }}>
-                    Allowed: 24HM1A3001–24HM1A30G7 and 25HM1A3001–25HM1A3011
-                  </span>
-                ) : rollValid ? (
-                  <span style={{ color: 'var(--emerald)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <CheckCircle2 size={13} /> Valid AI &amp; DS roll number
-                  </span>
-                ) : (
-                  <span style={{ color: 'var(--rose)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <AlertCircle size={13} /> Outside allowed roll number range
-                  </span>
-                )}
+            {mode !== 'admin' && (
+              <div className="field">
+                <label htmlFor="roll-input">Roll Number (Allowed AI &amp; DS Batch Only)</label>
+                <input
+                  id="roll-input"
+                  list="allowed-rolls"
+                  className="input mono"
+                  placeholder="e.g. 24HM1A3001 or 24HM1A30A5"
+                  value={rollNumber}
+                  onChange={(e) => handleRollChange(e.target.value)}
+                  required
+                />
+                <datalist id="allowed-rolls">
+                  {ALLOWED_ROLL_NUMBERS.map((r) => (
+                    <option key={r} value={r} />
+                  ))}
+                </datalist>
+                <div style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {rollNumber.length === 0 ? (
+                    <span style={{ color: 'var(--text-muted)' }}>
+                      Allowed: 24HM1A3001–24HM1A30G7 and 25HM1A3001–25HM1A3011
+                    </span>
+                  ) : rollValid ? (
+                    <span style={{ color: 'var(--emerald)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <CheckCircle2 size={13} /> Valid AI &amp; DS roll number
+                    </span>
+                  ) : (
+                    <span style={{ color: 'var(--rose)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <AlertCircle size={13} /> Outside allowed roll number range
+                    </span>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
 
             {mode === 'register' && (
               <div className="field">
@@ -178,12 +209,14 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
             )}
 
             <div className="field">
-              <label htmlFor="email-input">Personal Email</label>
+              <label htmlFor="email-input">
+                {mode === 'admin' ? 'Admin Email' : 'Personal Email'}
+              </label>
               <input
                 id="email-input"
                 type="email"
                 className="input"
-                placeholder="e.g. yourname@gmail.com"
+                placeholder={mode === 'admin' ? 'Enter admin email' : 'e.g. yourname@gmail.com'}
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
@@ -243,6 +276,8 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
               <Lock size={15} />
               {loading
                 ? 'Please wait...'
+                : mode === 'admin'
+                ? 'Sign In as Admin'
                 : mode === 'login'
                 ? 'Sign In to MassBunk'
                 : 'Create Student Account'}
