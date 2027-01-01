@@ -490,7 +490,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           </div>
           {completedSem.completedPeriods === 0 ? (
             <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              No completed classes since {formatShortDate(semesterStartISO)} yet · Target{' '}
+              No marked classes since {formatShortDate(semesterStartISO)} yet · Target{' '}
               {profile.targetPercentage}% · Detention &lt;75%
             </div>
           ) : (
@@ -540,13 +540,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 />
               </div>
               <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}>
-                {completedSem.attendedPeriods} Attended / {completedSem.completedPeriods} Completed classes · Target {profile.targetPercentage}% · Detention &lt;75%
+                {completedSem.attendedPeriods} Attended / {completedSem.completedPeriods} Marked classes · Target {profile.targetPercentage}% · Detention &lt;75%
               </span>
               <span className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                Present: {completedSem.attendedPeriods} · Absent:{' '}
-                {completedSem.completedPeriods - completedSem.attendedPeriods}
+                Present: {completedSem.attendedPeriods} · Absent: {completedSem.recordedAbsent}
                 {completedSem.unmarkedCompleted > 0
-                  ? ` (incl. ${completedSem.unmarkedCompleted} unmarked as absent)`
+                  ? ` · Pending: ${completedSem.unmarkedCompleted}`
                   : ''}
               </span>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -600,7 +599,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           </div>
           {currentMonthCompleted.completedPeriods === 0 ? (
             <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              No completed classes this month yet
+              No marked classes this month yet
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -626,13 +625,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 />
               </div>
               <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}>
-                {currentMonthCompleted.attendedPeriods} Attended / {currentMonthCompleted.completedPeriods} Completed classes
+                {currentMonthCompleted.attendedPeriods} Attended / {currentMonthCompleted.completedPeriods} Marked classes
               </span>
               <span className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                Present: {currentMonthCompleted.attendedPeriods} · Absent:{' '}
-                {currentMonthCompleted.completedPeriods - currentMonthCompleted.attendedPeriods}
+                Present: {currentMonthCompleted.attendedPeriods} · Absent: {currentMonthCompleted.recordedAbsent}
                 {currentMonthCompleted.unmarkedCompleted > 0
-                  ? ` (incl. ${currentMonthCompleted.unmarkedCompleted} unmarked as absent)`
+                  ? ` · Pending: ${currentMonthCompleted.unmarkedCompleted}`
                   : ''}
               </span>
               <span
@@ -674,7 +672,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           </div>
           {!currentWeekStats || currentWeekStats.completedPeriods === 0 ? (
             <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              No completed classes this week yet
+              No marked classes this week yet
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -700,7 +698,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 />
               </div>
               <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}>
-                {currentWeekStats.attendedPeriods} Attended / {currentWeekStats.completedPeriods} Completed classes
+                {currentWeekStats.attendedPeriods} Attended / {currentWeekStats.completedPeriods} Marked classes
               </span>
               <span className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
                 Present: {currentWeekStats.attendedPeriods} · Absent: {currentWeekStats.absentPeriods} ·{' '}
@@ -1172,9 +1170,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                               {isDefault ? 'Present (Auto +2)' : 'Present (+2)'}
                             </span>
                           ) : effStatus === 'absent' ? (
-                            <span className="badge badge-absent">
-                              {isDefault ? 'Absent (Default)' : 'Absent (-1)'}
-                            </span>
+                            <span className="badge badge-absent">Absent (-1)</span>
                           ) : (
                             <span className="badge badge-pending">Pending</span>
                           )}
@@ -1596,9 +1592,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                           {item.isDefault ? 'Present (Auto +2)' : 'Present (+2)'}
                         </span>
                       ) : item.status === 'absent' ? (
-                        <span className="badge badge-absent">
-                          {item.isDefault ? 'Absent (Default)' : 'Absent (-1)'}
-                        </span>
+                        <span className="badge badge-absent">Absent (-1)</span>
                       ) : item.status === 'upcoming' ? (
                         <span className="badge badge-neutral">Scheduled</span>
                       ) : (

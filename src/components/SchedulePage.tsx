@@ -288,7 +288,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
           )}
           {status === 'absent' && (
             <span className="badge badge-absent">
-              <XCircle size={13} /> {isDefault ? 'Absent (Default)' : 'Absent'}
+              <XCircle size={13} /> Absent
             </span>
           )}
           {status === 'pending' && (

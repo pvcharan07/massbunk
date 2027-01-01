@@ -78,8 +78,10 @@ export function filterAttendanceFromDate(
 }
 
 /**
- * Builds the effective semester attendance map by defaulting every completed
- * (past-day or already-ended today) unmarked class from semesterStartISO to `absent`.
+ * Builds the effective semester attendance map from semesterStartISO:
+ * preserves every explicitly selected Present/Absent record, keeps
+ * Sports/Library periods auto-present once completed, and leaves all other
+ * unmarked classes as Pending (never defaulting them to Absent).
  */
 export function buildEffectiveSemesterAttendance(
   timetable: SectionTimetable,
@@ -99,13 +101,13 @@ export function buildEffectiveSemesterAttendance(
     const periods = getScheduledPeriodsForDate(timetable, cursor);
     for (const p of periods) {
       const key = attendanceKey(cursor, p.id);
-      if (!effective[key]) {
+      if (!effective[key] && isAlwaysPresentPeriod(p)) {
         const isPastDay = cursor < todayISO;
         const endMins = parseTimeToMinutes(p.endTime);
         const isEndedToday = cursor === todayISO && endMins >= 0 && nowMins >= endMins;
         if (isPastDay || isEndedToday) {
           effective[key] = {
-            status: isAlwaysPresentPeriod(p) ? 'present' : 'absent',
+            status: 'present',
             updatedAt: '',
             subjectCode: p.subjectCode,
             abbr: p.abbr,
@@ -159,8 +161,9 @@ export interface CompletedSemesterStats {
 }
 
 /**
- * Counts how many classes/periods from the working timetable have been completed
- * from semesterStartISO up to `now`, and how many of them were attended.
+ * Counts semester attendance from semesterStartISO up to `now` using only
+ * selected Present/Absent classes (plus always-present Sports/Library);
+ * unmarked classes stay Pending and are never counted as Absent.
  */
 export function calculateCompletedSemesterStats(
   timetable: SectionTimetable,
@@ -172,10 +175,10 @@ export function calculateCompletedSemesterStats(
   const todayISO = toLocalDateISO(now);
   const nowMins = now.getHours() * 60 + now.getMinutes();
 
-  let completedPeriods = 0;
   let attendedPeriods = 0;
   let recordedPresent = 0;
   let recordedAbsent = 0;
+  let unmarkedCompleted = 0;
 
   let cursor = semesterStartISO;
   let guard = 0;
@@ -189,7 +192,6 @@ export function calculateCompletedSemesterStats(
       const isRecorded = st === 'present' || st === 'absent';
 
       if (isPastDay || isEndedToday || isRecorded) {
-        completedPeriods += 1;
         const effectiveStatus =
           st === 'pending' && isAlwaysPresentPeriod(p) ? 'present' : st;
         if (effectiveStatus === 'present') {
@@ -197,6 +199,8 @@ export function calculateCompletedSemesterStats(
           if (st === 'present') recordedPresent += 1;
         } else if (effectiveStatus === 'absent') {
           if (st === 'absent') recordedAbsent += 1;
+        } else {
+          unmarkedCompleted += 1;
         }
       }
     }
@@ -204,8 +208,8 @@ export function calculateCompletedSemesterStats(
     guard += 1;
   }
 
+  const completedPeriods = attendedPeriods + recordedAbsent;
   const recordedTotal = recordedPresent + recordedAbsent;
-  const unmarkedCompleted = Math.max(0, completedPeriods - recordedTotal);
   const percentageOfCompleted =
     completedPeriods > 0 ? (attendedPeriods / completedPeriods) * 100 : 0;
   const percentageOfRecorded =
@@ -244,8 +248,9 @@ export interface CompletedMonthStats extends CompletedSemesterStats {
 }
 
 /**
- * Counts how many classes/periods from the working timetable have been completed
- * within a given month (bounded by semesterStartISO and `now`), and how many were attended.
+ * Counts monthly attendance within a given month (bounded by semesterStartISO and `now`)
+ * using only selected Present/Absent classes (plus always-present Sports/Library);
+ * unmarked classes stay Pending and are never counted as Absent.
  */
 export function calculateCompletedMonthStats(
   timetable: SectionTimetable,
@@ -265,10 +270,10 @@ export function calculateCompletedMonthStats(
   const startISO = firstOfMonth > semesterStartISO ? firstOfMonth : semesterStartISO;
   const endISO = endOfMonth < todayISO ? endOfMonth : todayISO;
 
-  let completedPeriods = 0;
   let attendedPeriods = 0;
   let recordedPresent = 0;
   let recordedAbsent = 0;
+  let unmarkedCompleted = 0;
 
   if (startISO <= endISO) {
     let cursor = startISO;
@@ -283,7 +288,6 @@ export function calculateCompletedMonthStats(
         const isRecorded = st === 'present' || st === 'absent';
 
         if (isPastDay || isEndedToday || isRecorded) {
-          completedPeriods += 1;
           const effectiveStatus =
             st === 'pending' && isAlwaysPresentPeriod(p) ? 'present' : st;
           if (effectiveStatus === 'present') {
@@ -291,6 +295,8 @@ export function calculateCompletedMonthStats(
             if (st === 'present') recordedPresent += 1;
           } else if (effectiveStatus === 'absent') {
             if (st === 'absent') recordedAbsent += 1;
+          } else {
+            unmarkedCompleted += 1;
           }
         }
       }
@@ -299,8 +305,8 @@ export function calculateCompletedMonthStats(
     }
   }
 
+  const completedPeriods = attendedPeriods + recordedAbsent;
   const recordedTotal = recordedPresent + recordedAbsent;
-  const unmarkedCompleted = Math.max(0, completedPeriods - recordedTotal);
   const percentageOfCompleted =
     completedPeriods > 0 ? (attendedPeriods / completedPeriods) * 100 : 0;
   const percentageOfRecorded =
@@ -424,17 +430,14 @@ export function getEffectivePeriodStatus(
     return { status: rec.status, isDefault: false };
   }
   const live = getPeriodLiveState(dateISO, period.startTime, period.endTime, now);
-  // Upcoming future dates are never auto-marked absent or auto-present
+  // Upcoming future dates are never auto-marked
   if (live === 'future_day') {
     return { status: 'pending', isDefault: false };
   }
   if (isAlwaysPresentPeriod(period)) {
     return { status: 'present', isDefault: true };
   }
-  // Never auto-absent upcoming or currently running classes
-  if (live === 'past_day' || live === 'ended') {
-    return { status: 'absent', isDefault: true };
-  }
+  // Unmarked classes remain Pending until Present or Absent is explicitly selected
   return { status: 'pending', isDefault: false };
 }
 
@@ -1232,18 +1235,20 @@ export function calculateAllWeeklyBreakdown(
       const isRecorded = st === 'present' || st === 'absent';
 
       if (isPastDay || isEndedToday || isRecorded) {
-        const entry = weekMap.get(monISO) ?? {
-          weekStartISO: monISO < semesterStartISO ? semesterStartISO : monISO,
-          weekEndISO: satISO > todayISO ? todayISO : satISO,
-          completedPeriods: 0,
-          attendedPeriods: 0,
-          absentPeriods: 0,
-        };
-        entry.completedPeriods += 1;
         const eff = st === 'pending' && isAlwaysPresentPeriod(p) ? 'present' : st;
-        if (eff === 'present') entry.attendedPeriods += 1;
-        else entry.absentPeriods += 1;
-        weekMap.set(monISO, entry);
+        if (eff === 'present' || eff === 'absent') {
+          const entry = weekMap.get(monISO) ?? {
+            weekStartISO: monISO < semesterStartISO ? semesterStartISO : monISO,
+            weekEndISO: satISO > todayISO ? todayISO : satISO,
+            completedPeriods: 0,
+            attendedPeriods: 0,
+            absentPeriods: 0,
+          };
+          entry.completedPeriods += 1;
+          if (eff === 'present') entry.attendedPeriods += 1;
+          else entry.absentPeriods += 1;
+          weekMap.set(monISO, entry);
+        }
       }
     }
 

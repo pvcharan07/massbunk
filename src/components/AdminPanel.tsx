@@ -642,8 +642,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
           <Shield size={16} style={{ flexShrink: 0, marginTop: 2 }} />
           <span>
             Passwords are stored securely using salted <code>scrypt</code> hashes. Attendance
-            totals shown above use the live semester timetable (including default absences and
-            always-present Sports/Library).
+            totals shown above use the live semester timetable (counting marked Present/Absent
+            records and always-present Sports/Library; unmarked classes remain Pending).
           </span>
         </div>
       </div>

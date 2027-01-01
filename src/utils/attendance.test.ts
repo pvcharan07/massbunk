@@ -234,7 +234,7 @@ describe('Timetables & attendance math', () => {
     expect(detained.status).toBe('detained_risk');
   });
 
-  it('counts total completed scheduled classes from semester start (30-11-2026) and attended count', () => {
+  it('counts selected Present/Absent and auto-present Sports/Library without defaulting unmarked classes to absent', () => {
     const ttB = getOfficialTimetable('B');
     // Nov 30 (Mon, 7 periods) + Dec 1 (Tue, 7 periods) = 14 completed periods
     const attendance: StudentAttendanceMap = {
@@ -260,10 +260,11 @@ describe('Timetables & attendance math', () => {
       85,
       new Date(2026, 11, 1, 18, 0) // Dec 1 6:00 PM
     );
-    expect(res.completedPeriods).toBe(14);
-    expect(res.attendedPeriods).toBe(4); // 2 marked + LIB (Mon) + SPORTS (Tue)
-    expect(res.unmarkedCompleted).toBe(12);
-    expect(res.percentageOfCompleted).toBeCloseTo((4 / 14) * 100, 2);
+    expect(res.completedPeriods).toBe(4); // 2 marked present + LIB (Mon) + SPORTS (Tue)
+    expect(res.attendedPeriods).toBe(4);
+    expect(res.recordedAbsent).toBe(0);
+    expect(res.unmarkedCompleted).toBe(10); // remaining 10 unmarked periods stay Pending
+    expect(res.percentageOfCompleted).toBe(100);
 
     const decOnly = calculateCompletedMonthStats(
       ttB,
@@ -273,8 +274,9 @@ describe('Timetables & attendance math', () => {
       85,
       new Date(2026, 11, 1, 18, 0)
     );
-    expect(decOnly.completedPeriods).toBe(7);
-    expect(decOnly.attendedPeriods).toBe(1); // SPORTS (Tue)
+    expect(decOnly.completedPeriods).toBe(1); // SPORTS (Tue)
+    expect(decOnly.attendedPeriods).toBe(1);
+    expect(decOnly.unmarkedCompleted).toBe(6);
   });
 
   it('allows undo for up to 1 day (24 hours) after submission and locks permanently afterward', () => {
@@ -315,15 +317,15 @@ describe('Timetables & attendance math', () => {
     });
   });
 
-  it('defaults completed unmarked classes to absent while allowing explicit changes', () => {
+  it('keeps unmarked classes Pending until Present or Absent is explicitly selected', () => {
     const ttB = getOfficialTimetable('B');
     const p1 = ttB.days.MON[0]; // 09:10 AM - 10:00 AM
     const afterP1 = new Date(2026, 11, 31, 10, 5); // 10:05 AM on Dec 31
     const pastUnmarked = getEffectivePeriodStatus({}, '2026-12-30', p1, afterP1);
-    expect(pastUnmarked).toEqual({ status: 'absent', isDefault: true });
+    expect(pastUnmarked).toEqual({ status: 'pending', isDefault: false });
 
     const todayEndedUnmarked = getEffectivePeriodStatus({}, '2026-12-31', p1, afterP1);
-    expect(todayEndedUnmarked).toEqual({ status: 'absent', isDefault: true });
+    expect(todayEndedUnmarked).toEqual({ status: 'pending', isDefault: false });
 
     const changedToPresent = getEffectivePeriodStatus(
       {
@@ -348,9 +350,9 @@ describe('Timetables & attendance math', () => {
       '2027-03-31',
       new Date(2026, 11, 1, 18, 0)
     );
-    expect(Object.keys(effective).length).toBe(14);
-    expect(Object.values(effective).filter((r) => r.status === 'absent').length).toBe(12);
-    expect(Object.values(effective).filter((r) => r.status === 'present').length).toBe(2); // LIB + SPORTS
+    expect(Object.keys(effective).length).toBe(2); // only LIB + SPORTS
+    expect(Object.values(effective).filter((r) => r.status === 'absent').length).toBe(0);
+    expect(Object.values(effective).filter((r) => r.status === 'present').length).toBe(2);
   });
 
   it('computes exact integer-arithmetic consecutive classes recommendation without float rounding bugs', () => {
@@ -406,10 +408,10 @@ describe('Timetables & attendance math', () => {
     );
     expect(effective['2026-11-30::MON-P4']?.status).toBe('present'); // LIB
     expect(effective['2026-12-01::TUE-P7']?.status).toBe('present'); // SPORTS
-    expect(effective['2026-11-30::MON-P1']?.status).toBe('absent'); // RES
+    expect(effective['2026-11-30::MON-P1']).toBeUndefined(); // RES stays unmarked/pending
   });
 
-  it('computes weekly attendance breakdown from semester start', () => {
+  it('computes weekly attendance breakdown from semester start without unmarked absents', () => {
     const ttB = getOfficialTimetable('B');
     const weeks = calculateAllWeeklyBreakdown(
       ttB,
@@ -421,6 +423,7 @@ describe('Timetables & attendance math', () => {
     expect(weeks.length).toBe(2);
     expect(weeks[0].isCurrentWeek).toBe(true);
     expect(weeks[1].weekNumber).toBe(1);
-    expect(weeks[1].completedPeriods).toBe(42); // Mon-Sat * 7
+    expect(weeks[1].completedPeriods).toBe(2); // Only LIB + SPORTS when no classes marked
+    expect(weeks[1].absentPeriods).toBe(0);
   });
 });
