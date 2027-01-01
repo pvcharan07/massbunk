@@ -28,15 +28,27 @@ import {
   apiVerifyForgotEmail,
 } from '../utils/api';
 import { deriveLastWorkingDayFromEffective } from '../utils/attendance';
+import { BgThemeId } from './MarbleWaterBg';
 
 interface ProfilePageProps {
   store: StudentStore;
   timetable: SectionTimetable;
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
+  bgTheme: BgThemeId;
+  onSetBgTheme: (t: BgThemeId) => void;
   customWallpaper: string | null;
   onSetWallpaper: (wp: string | null) => void;
   onUpdateProfile: (patch: Partial<StudentStore['profile']>) => Promise<void> | void;
   onSignOut: () => void;
 }
+
+const ANIMATED_BG_THEMES: Array<{ id: BgThemeId; label: string; swatch: string }> = [
+  { id: 'marble', label: 'Marble Gold Waves', swatch: 'linear-gradient(135deg, #fbbf24, #78350f)' },
+  { id: 'ocean', label: 'Ocean Flow Waves', swatch: 'linear-gradient(135deg, #38bdf8, #0369a1)' },
+  { id: 'forest', label: 'Emerald Forest Waves', swatch: 'linear-gradient(135deg, #34d399, #065f46)' },
+  { id: 'sunset', label: 'Royal Sunset Waves', swatch: 'linear-gradient(135deg, #fb7185, #b45309)' },
+];
 
 const IOS_WALLPAPER_PRESETS: Array<{ name: string; value: string }> = [
   {
@@ -64,6 +76,10 @@ const IOS_WALLPAPER_PRESETS: Array<{ name: string; value: string }> = [
 export const ProfilePage: React.FC<ProfilePageProps> = ({
   store,
   timetable,
+  theme,
+  onToggleTheme,
+  bgTheme,
+  onSetBgTheme,
   customWallpaper,
   onSetWallpaper,
   onUpdateProfile,
@@ -87,25 +103,34 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [pwdMsg, setPwdMsg] = useState<string | null>(null);
   const [pwdErr, setPwdErr] = useState<string | null>(null);
   const [pwdLoading, setPwdLoading] = useState(false);
+  const [wallpaperError, setWallpaperError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleWallpaperUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setWallpaperError(null);
     const reader = new FileReader();
+    reader.onerror = () => setWallpaperError('Could not read the selected file.');
     reader.onload = () => {
       const img = new Image();
+      img.onerror = () =>
+        setWallpaperError('Unsupported image format. Please choose a JPG, PNG, or WebP image.');
       img.onload = () => {
-        const maxSide = 1440;
-        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const compressed = canvas.toDataURL('image/jpeg', 0.84);
-        onSetWallpaper(compressed);
+        try {
+          const maxSide = 1280;
+          const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return;
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const compressed = canvas.toDataURL('image/jpeg', 0.8);
+          onSetWallpaper(compressed);
+        } catch {
+          setWallpaperError('Failed to process image wallpaper.');
+        }
       };
       img.src = String(reader.result || '');
     };
@@ -452,37 +477,32 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         </div>
       )}
 
-      {/* Custom Wallpaper + iOS Liquid Glass Theme */}
+      {/* Themes & Custom Wallpaper (iOS Liquid Glass) */}
       <div className="card">
         <div className="card-header">
           <h3 className="card-title">
-            <ImageIcon size={18} /> Wallpaper &amp; iOS Liquid Glass
+            <ImageIcon size={18} /> Themes &amp; Custom Wallpaper
           </h3>
-          <span className={`badge ${customWallpaper ? 'badge-present' : 'badge-neutral'}`}>
+          <span className={`badge ${customWallpaper ? 'badge-present' : 'badge-primary'}`}>
             {customWallpaper ? (
               <>
                 <Sparkles size={12} /> iOS Glass Active
               </>
             ) : (
-              'Live Marble Waves'
+              `Animated: ${bgTheme.toUpperCase()}`
             )}
           </span>
         </div>
 
         <p style={{ margin: '0 0 12px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-          Pick a wallpaper preset or upload your own photo to enable frosted{' '}
-          <strong>iOS Liquid Glass</strong> across every card, bar, and button.
+          Choose a live animated background theme, switch Dark/Light mode, or upload a custom photo
+          for frosted <strong>iOS Liquid Glass</strong> everywhere. Your choice stays saved until you change it.
         </p>
 
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          onChange={handleWallpaperUpload}
-          style={{ display: 'none' }}
-        />
-
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+          <button type="button" className="btn btn-sm" onClick={onToggleTheme}>
+            Mode: {theme === 'dark' ? 'Dark (Switch to Light)' : 'Light (Switch to Dark)'}
+          </button>
           <button
             type="button"
             className="btn btn-sm btn-primary"
@@ -496,11 +516,59 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               className="btn btn-sm btn-absent"
               onClick={() => onSetWallpaper(null)}
             >
-              <Trash2 size={14} /> Use Live Marble Waves
+              <Trash2 size={14} /> Back to Animated Waves
             </button>
           )}
         </div>
 
+        {wallpaperError && (
+          <div className="alert alert-error" style={{ marginBottom: 10 }}>
+            <AlertCircle size={15} />
+            <span>{wallpaperError}</span>
+          </div>
+        )}
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleWallpaperUpload}
+          style={{ display: 'none' }}
+        />
+
+        <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 6 }}>
+          LIVE ANIMATED BACKGROUND THEMES
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, marginBottom: 12 }}>
+          {ANIMATED_BG_THEMES.map((t) => {
+            const active = !customWallpaper && bgTheme === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                className={`btn btn-sm ${active ? 'btn-primary' : ''}`}
+                onClick={() => onSetBgTheme(t.id)}
+                style={{ justifyContent: 'flex-start', padding: '8px 10px' }}
+              >
+                <span
+                  style={{
+                    width: 18,
+                    height: 18,
+                    borderRadius: 6,
+                    background: t.swatch,
+                    border: '1px solid rgba(255,255,255,0.45)',
+                    flexShrink: 0,
+                  }}
+                />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 6 }}>
+          iOS LIQUID GLASS GRADIENT WALLPAPERS
+        </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
           {IOS_WALLPAPER_PRESETS.map((preset) => {
             const active = customWallpaper === preset.value;

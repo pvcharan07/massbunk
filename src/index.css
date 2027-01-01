@@ -144,12 +144,14 @@ body {
 
 html {
   background-color: #05070e;
+  color-scheme: dark;
   overscroll-behavior-y: none;
 }
 
-:root[data-theme='light'] html,
+:root[data-theme='light'],
 :root[data-theme='light'] body {
   background-color: #f2e7d7;
+  color-scheme: light;
 }
 
 body {
@@ -167,7 +169,7 @@ body {
 /* Canvas MarbleWaterBg handles live background rendering */
 
 :root[data-theme='light'] .top-bar {
-  background: linear-gradient(180deg, rgba(255, 252, 247, 0.9), rgba(248, 242, 233, 0.8));
+  background: linear-gradient(180deg, rgba(255, 252, 247, 0.96), rgba(248, 242, 233, 0.94));
   border-bottom: 1px solid rgba(120, 74, 42, 0.2);
   box-shadow: 0 6px 20px rgba(82, 52, 30, 0.1);
 }
@@ -266,6 +268,42 @@ body {
   color: #881337;
 }
 
+:root[data-theme='light'] .btn-present {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+  border-color: rgba(5, 150, 105, 0.35);
+}
+
+:root[data-theme='light'] .btn-absent {
+  background: rgba(244, 63, 94, 0.12);
+  color: #be123c;
+  border-color: rgba(225, 29, 72, 0.32);
+}
+
+:root[data-theme='light'] .badge-present {
+  background: rgba(16, 185, 129, 0.15);
+  color: #047857;
+  border-color: rgba(5, 150, 105, 0.35);
+}
+
+:root[data-theme='light'] .badge-absent {
+  background: rgba(244, 63, 94, 0.14);
+  color: #be123c;
+  border-color: rgba(225, 29, 72, 0.32);
+}
+
+:root[data-theme='light'] .badge-pending {
+  background: rgba(245, 158, 11, 0.16);
+  color: #92400e;
+  border-color: rgba(217, 119, 6, 0.36);
+}
+
+:root[data-theme='light'] .toast {
+  background: linear-gradient(135deg, rgba(255, 252, 247, 0.98), rgba(245, 232, 214, 0.96));
+  border-color: rgba(180, 83, 9, 0.35);
+  color: #78350f;
+}
+
 /* Single GPU-accelerated canvas layer handles background waves cleanly */
 
 @keyframes marbleDrift {
@@ -354,6 +392,8 @@ h1, h2, h3 {
 
 /* Layout */
 .app-shell {
+  position: relative;
+  z-index: 1;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -1137,15 +1177,46 @@ h1, h2, h3 {
 .heatmap-cell {
   width: 14px;
   height: 14px;
+  flex-shrink: 0;
   border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
-.heatmap-l0 { background: rgba(255, 255, 255, 0.06); }
-.heatmap-l1 { background: rgba(251, 113, 133, 0.68); }
-.heatmap-l2 { background: rgba(251, 191, 36, 0.68); }
-.heatmap-l3 { background: rgba(52, 211, 153, 0.58); }
-.heatmap-l4 { background: #10b981; box-shadow: 0 0 8px rgba(16, 185, 129, 0.4); }
+.heatmap-l0 { background: rgba(255, 255, 255, 0.07); }
+.heatmap-l1 { background: rgba(251, 113, 133, 0.78); border-color: rgba(251, 113, 133, 0.45); }
+.heatmap-l2 { background: rgba(251, 191, 36, 0.78); border-color: rgba(251, 191, 36, 0.45); }
+.heatmap-l3 { background: rgba(52, 211, 153, 0.68); border-color: rgba(52, 211, 153, 0.45); }
+.heatmap-l4 { background: #10b981; border-color: #34d399; box-shadow: 0 0 8px rgba(16, 185, 129, 0.4); }
+
+:root[data-theme='light'] .heatmap-cell {
+  border-color: rgba(120, 74, 42, 0.22);
+}
+
+:root[data-theme='light'] .heatmap-l0 {
+  background: rgba(120, 74, 42, 0.13);
+  border-color: rgba(120, 74, 42, 0.22);
+}
+
+:root[data-theme='light'] .heatmap-l1 {
+  background: #f43f5e;
+  border-color: #e11d48;
+}
+
+:root[data-theme='light'] .heatmap-l2 {
+  background: #f59e0b;
+  border-color: #d97706;
+}
+
+:root[data-theme='light'] .heatmap-l3 {
+  background: #34d399;
+  border-color: #10b981;
+}
+
+:root[data-theme='light'] .heatmap-l4 {
+  background: #059669;
+  border-color: #047857;
+  box-shadow: none;
+}
 
 /* Alerts */
 .alert {

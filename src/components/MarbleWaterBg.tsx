@@ -1,17 +1,142 @@
 import React, { useEffect, useRef } from 'react';
 
+export type BgThemeId = 'marble' | 'ocean' | 'forest' | 'sunset';
+
 interface MarbleWaterBgProps {
   theme: 'dark' | 'light';
+  bgTheme?: BgThemeId;
   customWallpaper?: string | null;
 }
 
-/**
- * Background renderer:
- * - When a custom wallpaper is active, renders the crisp static wallpaper + subtle readability scrim
- *   so iOS Liquid Glass (backdrop-filter blur) works everywhere with zero frame-by-frame repaints.
- * - Otherwise renders the rock-solid 0.5x offscreen-cached liquid marble water waves.
- */
-export const MarbleWaterBg: React.FC<MarbleWaterBgProps> = ({ theme, customWallpaper }) => {
+interface ThemePalette {
+  darkBg: [string, string, string];
+  lightBg: [string, string, string];
+  darkPools: Array<{ c0: string; c1: string }>;
+  lightPools: Array<{ c0: string; c1: string }>;
+  darkWaves: Array<{ fill: string; vein: string }>;
+  lightWaves: Array<{ fill: string; vein: string }>;
+}
+
+const PALETTES: Record<BgThemeId, ThemePalette> = {
+  marble: {
+    darkBg: ['#04060c', '#0b1020', '#060912'],
+    lightBg: ['#fcf9f4', '#f3e7d7', '#e5d1b7'],
+    darkPools: [
+      { c0: 'rgba(250, 204, 21, 0.2)', c1: 'rgba(250, 204, 21, 0)' },
+      { c0: 'rgba(217, 119, 6, 0.18)', c1: 'rgba(217, 119, 6, 0)' },
+    ],
+    lightPools: [
+      { c0: 'rgba(180, 120, 68, 0.26)', c1: 'rgba(180, 120, 68, 0)' },
+      { c0: 'rgba(120, 74, 42, 0.2)', c1: 'rgba(120, 74, 42, 0)' },
+    ],
+    darkWaves: [
+      { fill: 'rgba(250, 204, 21, 0.09)', vein: 'rgba(254, 240, 138, 0.45)' },
+      { fill: 'rgba(245, 158, 11, 0.1)', vein: 'rgba(251, 191, 36, 0.36)' },
+      { fill: 'rgba(255, 255, 255, 0.055)', vein: 'rgba(255, 250, 220, 0.48)' },
+      { fill: 'rgba(217, 119, 6, 0.11)', vein: 'rgba(253, 224, 71, 0.34)' },
+      { fill: 'rgba(250, 204, 21, 0.09)', vein: 'rgba(254, 240, 138, 0.4)' },
+    ],
+    lightWaves: [
+      { fill: 'rgba(139, 94, 60, 0.13)', vein: 'rgba(255, 255, 255, 0.85)' },
+      { fill: 'rgba(180, 120, 68, 0.15)', vein: 'rgba(217, 119, 6, 0.42)' },
+      { fill: 'rgba(92, 58, 33, 0.11)', vein: 'rgba(255, 250, 240, 0.92)' },
+      { fill: 'rgba(168, 115, 72, 0.16)', vein: 'rgba(146, 64, 14, 0.34)' },
+      { fill: 'rgba(120, 74, 42, 0.14)', vein: 'rgba(255, 255, 255, 0.78)' },
+    ],
+  },
+  ocean: {
+    darkBg: ['#030b17', '#071b34', '#040d1d'],
+    lightBg: ['#f0f9ff', '#dff1fe', '#c7e6fc'],
+    darkPools: [
+      { c0: 'rgba(56, 189, 248, 0.24)', c1: 'rgba(56, 189, 248, 0)' },
+      { c0: 'rgba(20, 184, 166, 0.2)', c1: 'rgba(20, 184, 166, 0)' },
+    ],
+    lightPools: [
+      { c0: 'rgba(14, 165, 233, 0.22)', c1: 'rgba(14, 165, 233, 0)' },
+      { c0: 'rgba(6, 182, 212, 0.18)', c1: 'rgba(6, 182, 212, 0)' },
+    ],
+    darkWaves: [
+      { fill: 'rgba(56, 189, 248, 0.1)', vein: 'rgba(186, 230, 253, 0.46)' },
+      { fill: 'rgba(14, 165, 233, 0.11)', vein: 'rgba(125, 211, 252, 0.36)' },
+      { fill: 'rgba(45, 212, 191, 0.08)', vein: 'rgba(224, 242, 254, 0.48)' },
+      { fill: 'rgba(2, 132, 199, 0.12)', vein: 'rgba(56, 189, 248, 0.34)' },
+      { fill: 'rgba(56, 189, 248, 0.1)', vein: 'rgba(186, 230, 253, 0.4)' },
+    ],
+    lightWaves: [
+      { fill: 'rgba(14, 165, 233, 0.12)', vein: 'rgba(255, 255, 255, 0.9)' },
+      { fill: 'rgba(2, 132, 199, 0.14)', vein: 'rgba(56, 189, 248, 0.5)' },
+      { fill: 'rgba(6, 182, 212, 0.11)', vein: 'rgba(255, 255, 255, 0.92)' },
+      { fill: 'rgba(3, 105, 161, 0.14)', vein: 'rgba(14, 165, 233, 0.42)' },
+      { fill: 'rgba(14, 165, 233, 0.12)', vein: 'rgba(255, 255, 255, 0.85)' },
+    ],
+  },
+  forest: {
+    darkBg: ['#030e0a', '#072219', '#04120d'],
+    lightBg: ['#f1fbf6', '#ddf5e8', '#c6ebd8'],
+    darkPools: [
+      { c0: 'rgba(52, 211, 153, 0.22)', c1: 'rgba(52, 211, 153, 0)' },
+      { c0: 'rgba(16, 185, 129, 0.18)', c1: 'rgba(16, 185, 129, 0)' },
+    ],
+    lightPools: [
+      { c0: 'rgba(16, 185, 129, 0.2)', c1: 'rgba(16, 185, 129, 0)' },
+      { c0: 'rgba(5, 150, 105, 0.16)', c1: 'rgba(5, 150, 105, 0)' },
+    ],
+    darkWaves: [
+      { fill: 'rgba(52, 211, 153, 0.09)', vein: 'rgba(167, 243, 208, 0.46)' },
+      { fill: 'rgba(16, 185, 129, 0.1)', vein: 'rgba(110, 231, 183, 0.36)' },
+      { fill: 'rgba(255, 255, 255, 0.05)', vein: 'rgba(209, 250, 229, 0.45)' },
+      { fill: 'rgba(5, 150, 105, 0.12)', vein: 'rgba(52, 211, 153, 0.35)' },
+      { fill: 'rgba(16, 185, 129, 0.09)', vein: 'rgba(167, 243, 208, 0.4)' },
+    ],
+    lightWaves: [
+      { fill: 'rgba(16, 185, 129, 0.12)', vein: 'rgba(255, 255, 255, 0.9)' },
+      { fill: 'rgba(5, 150, 105, 0.14)', vein: 'rgba(52, 211, 153, 0.5)' },
+      { fill: 'rgba(4, 120, 87, 0.1)', vein: 'rgba(255, 255, 255, 0.92)' },
+      { fill: 'rgba(16, 185, 129, 0.15)', vein: 'rgba(5, 150, 105, 0.4)' },
+      { fill: 'rgba(5, 150, 105, 0.12)', vein: 'rgba(255, 255, 255, 0.85)' },
+    ],
+  },
+  sunset: {
+    darkBg: ['#11060c', '#260d1c', '#130712'],
+    lightBg: ['#fff5f5', '#fde6e9', '#fad0d8'],
+    darkPools: [
+      { c0: 'rgba(251, 113, 133, 0.22)', c1: 'rgba(251, 113, 133, 0)' },
+      { c0: 'rgba(245, 158, 11, 0.2)', c1: 'rgba(245, 158, 11, 0)' },
+    ],
+    lightPools: [
+      { c0: 'rgba(244, 63, 94, 0.18)', c1: 'rgba(244, 63, 94, 0)' },
+      { c0: 'rgba(245, 158, 11, 0.16)', c1: 'rgba(245, 158, 11, 0)' },
+    ],
+    darkWaves: [
+      { fill: 'rgba(251, 113, 133, 0.1)', vein: 'rgba(254, 205, 211, 0.46)' },
+      { fill: 'rgba(245, 158, 11, 0.1)', vein: 'rgba(253, 230, 138, 0.36)' },
+      { fill: 'rgba(255, 255, 255, 0.05)', vein: 'rgba(255, 228, 230, 0.45)' },
+      { fill: 'rgba(225, 29, 72, 0.11)', vein: 'rgba(251, 113, 133, 0.34)' },
+      { fill: 'rgba(245, 158, 11, 0.09)', vein: 'rgba(254, 205, 211, 0.4)' },
+    ],
+    lightWaves: [
+      { fill: 'rgba(244, 63, 94, 0.11)', vein: 'rgba(255, 255, 255, 0.9)' },
+      { fill: 'rgba(245, 158, 11, 0.13)', vein: 'rgba(251, 113, 133, 0.45)' },
+      { fill: 'rgba(225, 29, 72, 0.09)', vein: 'rgba(255, 255, 255, 0.92)' },
+      { fill: 'rgba(245, 158, 11, 0.14)', vein: 'rgba(225, 29, 72, 0.35)' },
+      { fill: 'rgba(244, 63, 94, 0.11)', vein: 'rgba(255, 255, 255, 0.85)' },
+    ],
+  },
+};
+
+const WAVE_GEOMETRY = [
+  { yFrac: 0.2, amp: 20, freq: 0.0082, speed: 1.1, veinW: 1.2 },
+  { yFrac: 0.36, amp: 25, freq: 0.0066, speed: -0.95, veinW: 1.0 },
+  { yFrac: 0.53, amp: 22, freq: 0.009, speed: 1.35, veinW: 1.25 },
+  { yFrac: 0.7, amp: 26, freq: 0.006, speed: -1.15, veinW: 1.0 },
+  { yFrac: 0.86, amp: 19, freq: 0.0098, speed: 1.05, veinW: 1.1 },
+];
+
+export const MarbleWaterBg: React.FC<MarbleWaterBgProps> = ({
+  theme,
+  bgTheme = 'marble',
+  customWallpaper,
+}) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -20,10 +145,6 @@ export const MarbleWaterBg: React.FC<MarbleWaterBgProps> = ({ theme, customWallp
     if (!canvas) return;
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) return;
-
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     const bgCanvas = document.createElement('canvas');
     const bgCtx = bgCanvas.getContext('2d', { alpha: false });
@@ -36,96 +157,78 @@ export const MarbleWaterBg: React.FC<MarbleWaterBgProps> = ({ theme, customWallp
     let t = 0;
     let lastTime = 0;
     const isLight = theme === 'light';
-
-    const waveConfigs = isLight
-      ? [
-          { yFrac: 0.22, amp: 18, freq: 0.0084, speed: 1.0, fill: 'rgba(139, 94, 60, 0.11)', vein: 'rgba(255, 255, 255, 0.75)', veinW: 1.1 },
-          { yFrac: 0.38, amp: 22, freq: 0.0068, speed: -0.85, fill: 'rgba(180, 120, 68, 0.12)', vein: 'rgba(217, 119, 6, 0.35)', veinW: 1.0 },
-          { yFrac: 0.55, amp: 20, freq: 0.0096, speed: 1.25, fill: 'rgba(92, 58, 33, 0.09)', vein: 'rgba(255, 250, 240, 0.85)', veinW: 1.2 },
-          { yFrac: 0.72, amp: 24, freq: 0.0062, speed: -1.1, fill: 'rgba(168, 115, 72, 0.14)', vein: 'rgba(146, 64, 14, 0.28)', veinW: 0.9 },
-          { yFrac: 0.88, amp: 16, freq: 0.0104, speed: 0.9, fill: 'rgba(120, 74, 42, 0.12)', vein: 'rgba(255, 255, 255, 0.65)', veinW: 1.0 },
-        ]
-      : [
-          { yFrac: 0.2, amp: 18, freq: 0.0084, speed: 1.0, fill: 'rgba(250, 204, 21, 0.055)', vein: 'rgba(254, 240, 138, 0.34)', veinW: 1.1 },
-          { yFrac: 0.36, amp: 22, freq: 0.0066, speed: -0.85, fill: 'rgba(245, 158, 11, 0.065)', vein: 'rgba(251, 191, 36, 0.28)', veinW: 0.9 },
-          { yFrac: 0.53, amp: 20, freq: 0.0092, speed: 1.2, fill: 'rgba(255, 255, 255, 0.035)', vein: 'rgba(255, 250, 220, 0.38)', veinW: 1.2 },
-          { yFrac: 0.7, amp: 24, freq: 0.006, speed: -1.05, fill: 'rgba(217, 119, 6, 0.075)', vein: 'rgba(253, 224, 71, 0.26)', veinW: 0.9 },
-          { yFrac: 0.86, amp: 17, freq: 0.01, speed: 0.95, fill: 'rgba(250, 204, 21, 0.06)', vein: 'rgba(254, 240, 138, 0.3)', veinW: 1.0 },
-        ];
+    const palette = PALETTES[bgTheme] ?? PALETTES.marble;
 
     const buildStaticBackdrop = () => {
       if (!bgCtx || width === 0 || height === 0) return;
       bgCanvas.width = width;
       bgCanvas.height = height;
 
+      const stops = isLight ? palette.lightBg : palette.darkBg;
       const bgGrad = bgCtx.createLinearGradient(0, 0, width, height);
-      if (isLight) {
-        bgGrad.addColorStop(0, '#fbf8f3');
-        bgGrad.addColorStop(0.5, '#f2e8da');
-        bgGrad.addColorStop(1, '#e7d7c1');
-      } else {
-        bgGrad.addColorStop(0, '#04060c');
-        bgGrad.addColorStop(0.5, '#090d1a');
-        bgGrad.addColorStop(1, '#05070e');
-      }
+      bgGrad.addColorStop(0, stops[0]);
+      bgGrad.addColorStop(0.5, stops[1]);
+      bgGrad.addColorStop(1, stops[2]);
       bgCtx.fillStyle = bgGrad;
       bgCtx.fillRect(0, 0, width, height);
 
       const maxDim = Math.max(width, height);
-      const pools = isLight
-        ? [
-            { x: width * 0.25, y: height * 0.24, r: maxDim * 0.65, c0: 'rgba(180, 120, 68, 0.22)', c1: 'rgba(180, 120, 68, 0)' },
-            { x: width * 0.78, y: height * 0.74, r: maxDim * 0.6, c0: 'rgba(120, 74, 42, 0.16)', c1: 'rgba(120, 74, 42, 0)' },
-          ]
-        : [
-            { x: width * 0.22, y: height * 0.22, r: maxDim * 0.62, c0: 'rgba(250, 204, 21, 0.14)', c1: 'rgba(250, 204, 21, 0)' },
-            { x: width * 0.8, y: height * 0.78, r: maxDim * 0.65, c0: 'rgba(217, 119, 6, 0.13)', c1: 'rgba(217, 119, 6, 0)' },
-          ];
+      const poolColors = isLight ? palette.lightPools : palette.darkPools;
+      const coords = [
+        { x: width * 0.24, y: height * 0.24, r: maxDim * 0.65 },
+        { x: width * 0.78, y: height * 0.76, r: maxDim * 0.65 },
+      ];
 
-      for (const p of pools) {
-        const g = bgCtx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
+      poolColors.forEach((p, idx) => {
+        const c = coords[idx];
+        const g = bgCtx.createRadialGradient(c.x, c.y, 0, c.x, c.y, c.r);
         g.addColorStop(0, p.c0);
         g.addColorStop(1, p.c1);
         bgCtx.fillStyle = g;
         bgCtx.fillRect(0, 0, width, height);
-      }
+      });
     };
+
+    const waveColors = isLight ? palette.lightWaves : palette.darkWaves;
 
     const paintWavesSync = () => {
       if (width === 0 || height === 0) return;
       ctx.drawImage(bgCanvas, 0, 0);
 
-      const stepX = Math.max(16, Math.floor(width / 24));
-      for (let wIdx = 0; wIdx < waveConfigs.length; wIdx++) {
-        const w = waveConfigs[wIdx];
-        const baseY = height * w.yFrac;
-        const phase = t * w.speed + wIdx * 1.4;
+      const stepX = Math.max(14, Math.floor(width / 26));
+      for (let wIdx = 0; wIdx < WAVE_GEOMETRY.length; wIdx++) {
+        const g = WAVE_GEOMETRY[wIdx];
+        const col = waveColors[wIdx];
+        const baseY = height * g.yFrac;
+        const phase = t * g.speed + wIdx * 1.4;
 
         ctx.beginPath();
         for (let x = 0; x <= width + stepX; x += stepX) {
           const y =
             baseY +
-            Math.sin(x * w.freq + phase) * w.amp +
-            Math.cos(x * w.freq * 1.7 - phase * 0.7) * (w.amp * 0.42);
+            Math.sin(x * g.freq + phase) * g.amp +
+            Math.cos(x * g.freq * 1.7 - phase * 0.7) * (g.amp * 0.42);
           if (x === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
 
-        ctx.strokeStyle = w.vein;
-        ctx.lineWidth = w.veinW;
+        ctx.strokeStyle = col.vein;
+        ctx.lineWidth = g.veinW;
         ctx.stroke();
 
         ctx.lineTo(width + stepX, height);
         ctx.lineTo(0, height);
         ctx.closePath();
-        ctx.fillStyle = w.fill;
+        ctx.fillStyle = col.fill;
         ctx.fill();
       }
     };
 
     const resize = (force = false) => {
       const winW = window.innerWidth;
-      const winH = window.screen?.height ? Math.max(window.innerHeight, window.screen.height * 0.9) : window.innerHeight;
+      const winH = window.screen?.height
+        ? Math.max(window.innerHeight, window.screen.height * 0.9)
+        : window.innerHeight;
       if (!force && Math.abs(winW - prevWinW) < 8 && Math.abs(winH - prevWinH) < 160) {
         return;
       }
@@ -144,26 +247,21 @@ export const MarbleWaterBg: React.FC<MarbleWaterBgProps> = ({ theme, customWallp
     window.addEventListener('resize', onResize, { passive: true });
 
     const drawFrame = (timeMs: number) => {
-      if (!prefersReducedMotion) {
-        if (timeMs - lastTime < 42) {
-          rafId = requestAnimationFrame(drawFrame);
-          return;
-        }
-        lastTime = timeMs;
-        t += 0.015;
+      if (timeMs - lastTime < 34) {
+        rafId = requestAnimationFrame(drawFrame);
+        return;
       }
+      lastTime = timeMs;
+      t += 0.022;
 
       paintWavesSync();
-
-      if (!prefersReducedMotion) {
-        rafId = requestAnimationFrame(drawFrame);
-      }
+      rafId = requestAnimationFrame(drawFrame);
     };
 
     const handleVisibility = () => {
       if (document.hidden) {
         cancelAnimationFrame(rafId);
-      } else if (!prefersReducedMotion) {
+      } else {
         rafId = requestAnimationFrame(drawFrame);
       }
     };
@@ -176,7 +274,7 @@ export const MarbleWaterBg: React.FC<MarbleWaterBgProps> = ({ theme, customWallp
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [theme, customWallpaper]);
+  }, [theme, bgTheme, customWallpaper]);
 
   if (customWallpaper) {
     const isGradient =
@@ -199,7 +297,7 @@ export const MarbleWaterBg: React.FC<MarbleWaterBgProps> = ({ theme, customWallp
           left: 0,
           width: '100vw',
           height: '100lvh',
-          zIndex: -1,
+          zIndex: 0,
           pointerEvents: 'none',
           transform: 'translate3d(0, 0, 0)',
           ...bgStyle,
@@ -211,8 +309,8 @@ export const MarbleWaterBg: React.FC<MarbleWaterBgProps> = ({ theme, customWallp
             inset: 0,
             background:
               theme === 'light'
-                ? 'rgba(255, 252, 248, 0.16)'
-                : 'rgba(6, 10, 20, 0.34)',
+                ? 'rgba(255, 252, 248, 0.22)'
+                : 'rgba(6, 10, 20, 0.36)',
           }}
         />
       </div>
@@ -229,7 +327,7 @@ export const MarbleWaterBg: React.FC<MarbleWaterBgProps> = ({ theme, customWallp
         left: 0,
         width: '100vw',
         height: '100lvh',
-        zIndex: -1,
+        zIndex: 0,
         pointerEvents: 'none',
         transform: 'translate3d(0, 0, 0)',
       }}

@@ -3,7 +3,7 @@ import { Calendar, CheckCircle2, Home, Moon, Sun, User } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthView } from './components/AuthView';
 import { HomeDashboard } from './components/HomeDashboard';
-import { MarbleWaterBg } from './components/MarbleWaterBg';
+import { BgThemeId, MarbleWaterBg } from './components/MarbleWaterBg';
 import { ProfilePage } from './components/ProfilePage';
 import { SchedulePage } from './components/SchedulePage';
 import { getOfficialTimetable } from './data/timetables';
@@ -51,6 +51,10 @@ export const App: React.FC = () => {
     const saved = localStorage.getItem('massbunk_theme_v3');
     return saved === 'light' ? 'light' : 'dark';
   });
+  const [bgTheme, setBgTheme] = useState<BgThemeId>(() => {
+    const saved = localStorage.getItem('massbunk_bg_theme_v1');
+    return saved === 'ocean' || saved === 'forest' || saved === 'sunset' ? saved : 'marble';
+  });
   const [customWallpaper, setCustomWallpaper] = useState<string | null>(() => {
     try {
       return localStorage.getItem('massbunk_custom_wallpaper_v1');
@@ -70,6 +74,11 @@ export const App: React.FC = () => {
   }, [theme]);
 
   useEffect(() => {
+    document.documentElement.setAttribute('data-bg-theme', bgTheme);
+    localStorage.setItem('massbunk_bg_theme_v1', bgTheme);
+  }, [bgTheme]);
+
+  useEffect(() => {
     document.documentElement.setAttribute('data-wallpaper', customWallpaper ? 'custom' : 'default');
     try {
       if (customWallpaper) {
@@ -78,7 +87,7 @@ export const App: React.FC = () => {
         localStorage.removeItem('massbunk_custom_wallpaper_v1');
       }
     } catch {
-      // Ignore quota error gracefully
+      // Ignore storage quota errors
     }
   }, [customWallpaper]);
 
@@ -384,14 +393,16 @@ export const App: React.FC = () => {
   if (adminEmail) {
     return (
       <>
-        <MarbleWaterBg theme={theme} customWallpaper={customWallpaper} />
-        <AdminPanel
-          adminEmail={adminEmail}
-          onSignOut={() => {
-            setAdminToken(null);
-            setAdminEmail(null);
-          }}
-        />
+        <MarbleWaterBg theme={theme} bgTheme={bgTheme} customWallpaper={customWallpaper} />
+        <div style={{ position: 'relative', zIndex: 1 }}>
+          <AdminPanel
+            adminEmail={adminEmail}
+            onSignOut={() => {
+              setAdminToken(null);
+              setAdminEmail(null);
+            }}
+          />
+        </div>
       </>
     );
   }
@@ -399,21 +410,23 @@ export const App: React.FC = () => {
   if (!store) {
     return (
       <>
-        <MarbleWaterBg theme={theme} customWallpaper={customWallpaper} />
+        <MarbleWaterBg theme={theme} bgTheme={bgTheme} customWallpaper={customWallpaper} />
         <div style={{ position: 'fixed', top: 12, right: 12, zIndex: 50 }}>
           {renderThemeButton()}
         </div>
-        <AuthView
-          onAuthenticated={handleAuthenticated}
-          onAdminAuthenticated={(email) => setAdminEmail(email)}
-        />
+        <div style={{ position: 'relative', zIndex: 1 }}>
+          <AuthView
+            onAuthenticated={handleAuthenticated}
+            onAdminAuthenticated={(email) => setAdminEmail(email)}
+          />
+        </div>
       </>
     );
   }
 
   return (
     <div className="app-shell">
-      <MarbleWaterBg theme={theme} customWallpaper={customWallpaper} />
+      <MarbleWaterBg theme={theme} bgTheme={bgTheme} customWallpaper={customWallpaper} />
       <header className="top-bar">
         <div className="top-bar-inner">
           <div className="brand-group">
@@ -476,10 +489,18 @@ export const App: React.FC = () => {
           <ProfilePage
             store={store}
             timetable={timetable}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            bgTheme={bgTheme}
+            onSetBgTheme={(next) => {
+              setBgTheme(next);
+              setCustomWallpaper(null);
+              showToast(`Switched background theme to ${next.charAt(0).toUpperCase() + next.slice(1)}`);
+            }}
             customWallpaper={customWallpaper}
             onSetWallpaper={(wp) => {
               setCustomWallpaper(wp);
-              showToast(wp ? 'Custom wallpaper + iOS Liquid Glass applied!' : 'Restored default Live Marble Waves');
+              showToast(wp ? 'Custom wallpaper + iOS Liquid Glass applied!' : 'Restored live animated wave theme');
             }}
             onUpdateProfile={handleUpdateProfile}
             onSignOut={handleSignOut}

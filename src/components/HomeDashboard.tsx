@@ -1337,7 +1337,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   </div>
                 ))}
               </div>
-              <div style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 11, color: 'var(--text-muted)', marginTop: 8 }}>
                 <span>No data</span>
                 <span className="heatmap-cell heatmap-l0" />
                 <span>All absent</span>
