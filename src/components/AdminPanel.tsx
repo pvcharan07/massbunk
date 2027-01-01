@@ -18,6 +18,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { getOfficialTimetable } from '../data/timetables';
+import { MassBunkLogo } from './MassBunkLogo';
 import {
   AdminOverview,
   apiAdminDeleteStudent,
@@ -62,6 +63,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
   const [replyText, setReplyText] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
   const [blockingRoll, setBlockingRoll] = useState<string | null>(null);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
 
   const loadOverview = async () => {
     setLoading(true);
@@ -369,7 +371,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
       <header className="top-bar">
         <div className="top-bar-inner">
           <div className="brand-group">
-            <div className="brand-logo">MB</div>
+            <div className="brand-logo" aria-label="MassBunk logo">
+              <MassBunkLogo size={24} />
+            </div>
             <div>
               <div style={{ fontWeight: 800, fontSize: 15, lineHeight: 1.1 }}>MassBunk Admin</div>
               <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
@@ -381,7 +385,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
             <button type="button" className="btn btn-sm" onClick={loadOverview}>
               <RefreshCw size={13} /> Refresh
             </button>
-            <button type="button" className="btn btn-sm btn-absent" onClick={handleLogout}>
+            <button type="button" className="btn btn-sm btn-absent" onClick={() => setConfirmSignOut(true)}>
               <LogOut size={13} /> Sign Out
             </button>
           </div>
@@ -943,6 +947,53 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
           </span>
         </div>
       </div>
+
+      {confirmSignOut && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-signout-confirm-title"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 80,
+            background: 'rgba(5, 8, 18, 0.58)',
+            backdropFilter: 'blur(8px)',
+            WebkitBackdropFilter: 'blur(8px)',
+            display: 'grid',
+            placeItems: 'center',
+            padding: 16,
+          }}
+        >
+          <div className="card" style={{ maxWidth: 380, width: '100%' }}>
+            <h3 id="admin-signout-confirm-title" style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 800 }}>
+              Sign Out?
+            </h3>
+            <p style={{ margin: '0 0 16px', fontSize: 13.5, color: 'var(--text-secondary)' }}>
+              Are you sure you want to sign out of MassBunk Admin?
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setConfirmSignOut(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-absent active"
+                onClick={() => {
+                  setConfirmSignOut(false);
+                  handleLogout();
+                }}
+              >
+                <LogOut size={14} /> Yes, Sign Out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

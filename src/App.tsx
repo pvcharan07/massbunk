@@ -4,6 +4,7 @@ import { AdminPanel } from './components/AdminPanel';
 import { AuthView } from './components/AuthView';
 import { HomeDashboard } from './components/HomeDashboard';
 import { BgThemeId, MarbleWaterBg, SavedWallpaper } from './components/MarbleWaterBg';
+import { MassBunkLogo } from './components/MassBunkLogo';
 import { ProfilePage } from './components/ProfilePage';
 import { SchedulePage } from './components/SchedulePage';
 import { getOfficialTimetable } from './data/timetables';
@@ -533,7 +534,9 @@ export const App: React.FC = () => {
       <header className="top-bar">
         <div className="top-bar-inner">
           <div className="brand-group">
-            <div className="brand-logo">MB</div>
+            <div className="brand-logo" aria-label="MassBunk logo">
+              <MassBunkLogo size={24} />
+            </div>
             <div className="brand-meta">
               <div className="brand-title-row">
                 <span className="brand-name">MassBunk</span>

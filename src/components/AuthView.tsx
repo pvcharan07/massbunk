@@ -13,6 +13,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { SectionId, StudentStore } from '../types';
+import { MassBunkLogo } from './MassBunkLogo';
 import {
   apiAdminLogin,
   apiLogin,
@@ -230,9 +231,10 @@ export const AuthView: React.FC<AuthViewProps> = ({
         <div style={{ textAlign: 'center' }}>
           <div
             className="brand-logo"
-            style={{ width: 48, height: 48, margin: '0 auto 10px', fontSize: 20 }}
+            style={{ width: 52, height: 52, margin: '0 auto 10px' }}
+            aria-label="MassBunk logo"
           >
-            MB
+            <MassBunkLogo size={30} />
           </div>
           <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800 }}>MassBunk</h1>
           <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)', fontSize: 13 }}>
