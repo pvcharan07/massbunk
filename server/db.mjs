@@ -17,6 +17,8 @@ const SCHEMA_STATEMENTS = [
     section TEXT NOT NULL CHECK (section IN ('B', 'C')),
     target_percentage INTEGER NOT NULL DEFAULT 85,
     last_working_day TEXT NOT NULL DEFAULT '2027-03-31',
+    messaging_blocked INTEGER NOT NULL DEFAULT 0,
+    messaging_blocked_at TEXT,
     created_at TEXT NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS sessions (
@@ -126,6 +128,10 @@ export async function initDb() {
     await pool.query('ALTER TABLE feedback ADD COLUMN IF NOT EXISTS admin_reply TEXT');
     await pool.query('ALTER TABLE feedback ADD COLUMN IF NOT EXISTS admin_replied_at TEXT');
     await pool.query(
+      'ALTER TABLE students ADD COLUMN IF NOT EXISTS messaging_blocked INTEGER NOT NULL DEFAULT 0'
+    );
+    await pool.query('ALTER TABLE students ADD COLUMN IF NOT EXISTS messaging_blocked_at TEXT');
+    await pool.query(
       "UPDATE students SET last_working_day = '2027-03-31' WHERE last_working_day = '2026-11-11'"
     );
     await pool.query('UPDATE students SET target_percentage = 85 WHERE target_percentage = 75');
@@ -145,6 +151,13 @@ export async function initDb() {
   }
   if (!fbCols.includes('admin_replied_at')) {
     sqliteDb.exec('ALTER TABLE feedback ADD COLUMN admin_replied_at TEXT');
+  }
+  const stCols = sqliteDb.prepare('PRAGMA table_info(students)').all().map((c) => c.name);
+  if (!stCols.includes('messaging_blocked')) {
+    sqliteDb.exec('ALTER TABLE students ADD COLUMN messaging_blocked INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!stCols.includes('messaging_blocked_at')) {
+    sqliteDb.exec('ALTER TABLE students ADD COLUMN messaging_blocked_at TEXT');
   }
   sqliteDb
     .prepare("UPDATE students SET last_working_day = '2027-03-31' WHERE last_working_day = '2026-11-11'")

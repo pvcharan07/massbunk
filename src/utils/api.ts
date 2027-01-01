@@ -299,6 +299,8 @@ export interface AdminRosterEntry {
   section: SectionId | null;
   targetPercentage: number | null;
   lastWorkingDay: string | null;
+  messagingBlocked?: boolean;
+  messagingBlockedAt?: string | null;
   createdAt: string | null;
   attendance: StudentAttendanceMap;
   submittedDays: number;
@@ -393,5 +395,15 @@ export async function apiAdminSendMessage(payload: {
   await adminFetch('/api/admin/messages', {
     method: 'POST',
     body: JSON.stringify(payload),
+  });
+}
+
+export async function apiAdminSetMessagingBlocked(
+  rollNumber: string,
+  blocked: boolean
+): Promise<void> {
+  await adminFetch('/api/admin/messaging-block', {
+    method: 'POST',
+    body: JSON.stringify({ rollNumber, blocked }),
   });
 }

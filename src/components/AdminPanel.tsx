@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Ban,
   Building2,
   CheckCircle2,
   Download,
@@ -24,6 +25,7 @@ import {
   apiAdminOverview,
   apiAdminResetStudentPassword,
   apiAdminSendMessage,
+  apiAdminSetMessagingBlocked,
 } from '../utils/api';
 import {
   calculateCompletedSemesterStats,
@@ -59,6 +61,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
   const [replyFeedbackId, setReplyFeedbackId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
+  const [blockingRoll, setBlockingRoll] = useState<string | null>(null);
 
   const loadOverview = async () => {
     setLoading(true);
@@ -329,6 +332,33 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
     }
   };
 
+  const handleToggleMessagingBlock = async (roll: string, nextBlocked: boolean) => {
+    setBlockingRoll(roll);
+    setError(null);
+    try {
+      await apiAdminSetMessagingBlocked(roll, nextBlocked);
+      setMsg(
+        nextBlocked
+          ? `Blocked ${roll} from sending unnecessary feedback messages.`
+          : `Unblocked ${roll} — messaging enabled again.`
+      );
+      await loadOverview();
+      setTimeout(() => setMsg(null), 3500);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update messaging block status');
+    } finally {
+      setBlockingRoll(null);
+    }
+  };
+
+  const rosterByRoll = useMemo(() => {
+    const map = new Map<string, AdminOverview['roster'][number]>();
+    if (data) {
+      for (const r of data.roster) map.set(r.rollNumber, r);
+    }
+    return map;
+  }, [data]);
+
   const handleLogout = async () => {
     await apiAdminLogout();
     onSignOut();
@@ -597,6 +627,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
                                 </button>
                                 <button
                                   type="button"
+                                  className={`btn btn-sm ${st.messagingBlocked ? 'btn-present' : 'btn-absent'}`}
+                                  disabled={blockingRoll === st.rollNumber}
+                                  title={
+                                    st.messagingBlocked
+                                      ? `Unblock feedback messaging for ${st.rollNumber}`
+                                      : `Block feedback messaging for ${st.rollNumber}`
+                                  }
+                                  onClick={() =>
+                                    handleToggleMessagingBlock(st.rollNumber, !st.messagingBlocked)
+                                  }
+                                >
+                                  <Ban size={12} /> {st.messagingBlocked ? 'Unblock' : 'Block Msgs'}
+                                </button>
+                                <button
+                                  type="button"
                                   className="btn btn-sm"
                                   title={st.passwordStatus ?? ''}
                                   onClick={() => {
@@ -768,7 +813,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
                 <div className="alert alert-info">No feedback messages submitted yet.</div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {data.feedbacks.map((fb) => (
+                  {data.feedbacks.map((fb) => {
+                    const studentRow = rosterByRoll.get(fb.rollNumber);
+                    const isBlocked = Boolean(studentRow?.messagingBlocked);
+                    return (
                     <div
                       key={fb.id}
                       style={{
@@ -780,11 +828,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 8, flexWrap: 'wrap' }}>
-                        <strong className="mono">{fb.rollNumber}</strong>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <strong className="mono">{fb.rollNumber}</strong>
+                          {isBlocked && (
+                            <span className="badge badge-absent" style={{ fontSize: 10 }}>
+                              <Ban size={10} /> Blocked
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                           <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                             {new Date(fb.createdAt).toLocaleString()}
                           </span>
+                          <button
+                            type="button"
+                            className={`btn btn-sm ${isBlocked ? 'btn-present' : 'btn-absent'}`}
+                            disabled={blockingRoll === fb.rollNumber}
+                            onClick={() => handleToggleMessagingBlock(fb.rollNumber, !isBlocked)}
+                          >
+                            <Ban size={12} /> {isBlocked ? 'Unblock' : 'Block'}
+                          </button>
                           <button
                             type="button"
                             className="btn btn-sm"
@@ -863,7 +926,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
                         </form>
                       )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

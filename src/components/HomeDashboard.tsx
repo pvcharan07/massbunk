@@ -50,7 +50,7 @@ import {
 interface HomeDashboardProps {
   store: StudentStore;
   timetable: SectionTimetable;
-  onSendFeedback: (message: string) => void;
+  onSendFeedback: (message: string) => Promise<void> | void;
   onMarkMessagesRead?: () => void;
   onGoToSchedule: () => void;
   onGoToProfile: () => void;
@@ -336,13 +336,17 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     ]
   );
 
-  const handleFeedbackSubmit = (e: React.FormEvent) => {
+  const handleFeedbackSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!feedbackText.trim()) return;
-    onSendFeedback(feedbackText);
-    setFeedbackText('');
-    setFeedbackSaved(true);
-    setTimeout(() => setFeedbackSaved(false), 3000);
+    if (profile.messagingBlocked || !feedbackText.trim()) return;
+    try {
+      await onSendFeedback(feedbackText);
+      setFeedbackText('');
+      setFeedbackSaved(true);
+      setTimeout(() => setFeedbackSaved(false), 3000);
+    } catch {
+      // Toast error handled by parent
+    }
   };
 
   return (
@@ -1626,12 +1630,26 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             </span>
           </div>
         </div>
+        {profile.messagingBlocked ? (
+          <div className="alert alert-error" style={{ marginBottom: 10 }}>
+            <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+            <span>
+              Sending messages has been blocked by Admin due to unnecessary messages. You can still
+              view Admin messages and replies below until Admin unblocks your account.
+            </span>
+          </div>
+        ) : null}
         <form onSubmit={handleFeedbackSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <textarea
             className="textarea"
             rows={3}
             maxLength={500}
-            placeholder="Share feedback about timetable accuracy, bugs, or feature requests (max 500 characters)..."
+            disabled={Boolean(profile.messagingBlocked)}
+            placeholder={
+              profile.messagingBlocked
+                ? 'Messaging blocked by Admin.'
+                : 'Share feedback about timetable accuracy, bugs, or feature requests (max 500 characters)...'
+            }
             value={feedbackText}
             onChange={(e) => setFeedbackText(e.target.value.slice(0, 500))}
           />
@@ -1640,12 +1658,20 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               <span style={{ color: 'var(--emerald)', fontSize: 13, fontWeight: 600 }}>
                 Feedback sent &amp; synced with Admin!
               </span>
+            ) : profile.messagingBlocked ? (
+              <span style={{ fontSize: 12, color: 'var(--rose)', fontWeight: 600 }}>
+                Messaging blocked by Admin
+              </span>
             ) : (
               <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                 Synced for {profile.rollNumber} ({store.feedback.length} sent)
               </span>
             )}
-            <button type="submit" className="btn btn-primary" disabled={!feedbackText.trim()}>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={Boolean(profile.messagingBlocked) || !feedbackText.trim()}
+            >
               <Send size={14} /> Send
             </button>
           </div>

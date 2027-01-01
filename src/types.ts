@@ -50,6 +50,8 @@ export interface StudentProfile {
   section: SectionId;
   targetPercentage: number; // Initial 75
   lastWorkingDay: string;   // ISO YYYY-MM-DD, initial "2026-11-11"
+  messagingBlocked?: boolean;
+  messagingBlockedAt?: string | null;
   createdAt: string;
 }
 

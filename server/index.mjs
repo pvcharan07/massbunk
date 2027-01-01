@@ -118,7 +118,7 @@ async function getAuthenticatedRoll(req) {
 
 async function buildStudentPayload(rollNumber) {
   const student = await db.get(
-    'SELECT roll_number, email, name, section, target_percentage, last_working_day, created_at FROM students WHERE roll_number = ?',
+    'SELECT roll_number, email, name, section, target_percentage, last_working_day, messaging_blocked, messaging_blocked_at, created_at FROM students WHERE roll_number = ?',
     rollNumber
   );
   if (!student) return null;
@@ -167,6 +167,8 @@ async function buildStudentPayload(rollNumber) {
       section: student.section,
       targetPercentage: student.target_percentage,
       lastWorkingDay: student.last_working_day,
+      messagingBlocked: Boolean(student.messaging_blocked),
+      messagingBlockedAt: student.messaging_blocked_at ?? null,
       createdAt: student.created_at,
     },
     attendance,
@@ -547,7 +549,7 @@ const server = http.createServer(async (req, res) => {
       if (pathname === '/api/admin/overview' && req.method === 'GET') {
         const [students, attRows, subAgg, ttRows, feedbacks, adminMsgs] = await Promise.all([
           db.all(
-            'SELECT roll_number, email, name, password_hash, section, target_percentage, last_working_day, created_at FROM students'
+            'SELECT roll_number, email, name, password_hash, section, target_percentage, last_working_day, messaging_blocked, messaging_blocked_at, created_at FROM students'
           ),
           db.all(
             'SELECT roll_number, date_iso, period_id, status, subject_code, abbr, subject_name, updated_at FROM attendance'
@@ -598,6 +600,8 @@ const server = http.createServer(async (req, res) => {
               section: null,
               targetPercentage: null,
               lastWorkingDay: null,
+              messagingBlocked: false,
+              messagingBlockedAt: null,
               createdAt: null,
               attendance: {},
               submittedDays: 0,
@@ -612,6 +616,8 @@ const server = http.createServer(async (req, res) => {
             section: st.section,
             targetPercentage: st.target_percentage,
             lastWorkingDay: st.last_working_day,
+            messagingBlocked: Boolean(st.messaging_blocked),
+            messagingBlockedAt: st.messaging_blocked_at ?? null,
             createdAt: st.created_at,
             attendance: attByRoll.get(roll) || {},
             submittedDays: Number(subMap.get(roll) || 0),
@@ -699,6 +705,28 @@ const server = http.createServer(async (req, res) => {
         }
         broadcastStudentUpdate(roll);
         return sendJson(res, 201, { ok: true, id: msgId, createdAt: nowISO }, req);
+      }
+
+      if (pathname === '/api/admin/messaging-block' && req.method === 'POST') {
+        const body = await readBody(req);
+        const roll = normalizeRollNumber(body.rollNumber);
+        const blocked = Boolean(body.blocked);
+        if (!isValidAllowedRollNumber(roll)) {
+          return sendJson(res, 400, { error: 'Valid student roll number is required.' }, req);
+        }
+        const exists = await db.get('SELECT roll_number FROM students WHERE roll_number = ?', roll);
+        if (!exists) {
+          return sendJson(res, 404, { error: 'Student is not registered yet.' }, req);
+        }
+        const blockedAt = blocked ? new Date().toISOString() : null;
+        await db.run(
+          'UPDATE students SET messaging_blocked = ?, messaging_blocked_at = ? WHERE roll_number = ?',
+          blocked ? 1 : 0,
+          blockedAt,
+          roll
+        );
+        broadcastStudentUpdate(roll);
+        return sendJson(res, 200, { ok: true, rollNumber: roll, messagingBlocked: blocked }, req);
       }
 
       if (pathname.startsWith('/api/admin/student/') && req.method === 'DELETE') {
@@ -1059,6 +1087,18 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (pathname === '/api/feedback' && req.method === 'POST') {
+        const studentRow = await db.get(
+          'SELECT messaging_blocked FROM students WHERE roll_number = ?',
+          auth.rollNumber
+        );
+        if (studentRow && studentRow.messaging_blocked) {
+          return sendJson(
+            res,
+            403,
+            { error: 'Messaging is blocked by Admin for your account.' },
+            req
+          );
+        }
         const body = await readBody(req);
         const msg = String(body.message || '').trim().slice(0, 500);
         if (!msg) return sendJson(res, 400, { error: 'Feedback message cannot be empty.' });

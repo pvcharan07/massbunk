@@ -358,10 +358,15 @@ export const App: React.FC = () => {
   const handleSendFeedback = async (message: string) => {
     if (!store) return;
     lastMutationAtRef.current = Date.now();
-    const updated = await apiSendFeedback(message);
-    setCachedMe(updated);
-    setStore(updated);
-    showToast('Feedback sent to Admin!');
+    try {
+      const updated = await apiSendFeedback(message);
+      setCachedMe(updated);
+      setStore(updated);
+      showToast('Feedback sent to Admin!');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to send feedback');
+      throw err;
+    }
   };
 
   const handleMarkMessagesRead = async () => {
