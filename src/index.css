@@ -134,7 +134,7 @@ body {
 .input,
 .select,
 .textarea {
-  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.2s ease, transform 0.14s var(--ease-spring);
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.18s ease;
 }
 
 * {
@@ -143,17 +143,24 @@ body {
 }
 
 html {
-  scroll-behavior: smooth;
+  background-color: #05070e;
+  overscroll-behavior-y: none;
+}
+
+:root[data-theme='light'] html,
+:root[data-theme='light'] body {
+  background-color: #f2e7d7;
 }
 
 body {
   margin: 0;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background-color: transparent;
+  background-color: #05070e;
   color: var(--text);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  overscroll-behavior-y: none;
 }
 
 /* White + Brown Marble Background in Marble Mode */
@@ -259,24 +266,7 @@ body {
   color: #881337;
 }
 
-/* Animated Obsidian-Gold Marble Veins */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: -1;
-  background:
-    radial-gradient(ellipse 45% 20% at 30% 30%, rgba(253, 224, 71, 0.08), transparent 70%),
-    radial-gradient(ellipse 50% 18% at 70% 65%, rgba(245, 158, 11, 0.07), transparent 70%),
-    repeating-linear-gradient(
-      118deg,
-      transparent 0px,
-      transparent 90px,
-      rgba(250, 204, 21, 0.022) 92px,
-      transparent 95px
-    );
-}
+/* Single GPU-accelerated canvas layer handles background waves cleanly */
 
 @keyframes marbleDrift {
   0% {
@@ -374,9 +364,7 @@ h1, h2, h3 {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: linear-gradient(180deg, rgba(12, 16, 28, 0.92), rgba(8, 11, 19, 0.86));
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: linear-gradient(180deg, rgba(12, 16, 28, 0.96), rgba(8, 11, 19, 0.94));
   border-bottom: 1px solid rgba(250, 204, 21, 0.22);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 232, 145, 0.14);
 }
@@ -483,10 +471,8 @@ h1, h2, h3 {
 /* Marble Liquid Glass Cards (GPU-optimized, layout/paint isolated) */
 .card {
   position: relative;
-  overflow: hidden;
-  contain: content;
   background:
-    linear-gradient(145deg, rgba(255, 255, 255, 0.07) 0%, rgba(14, 18, 30, 0.88) 45%, rgba(250, 204, 21, 0.04) 100%);
+    linear-gradient(145deg, rgba(255, 255, 255, 0.07) 0%, rgba(14, 18, 30, 0.92) 45%, rgba(250, 204, 21, 0.04) 100%);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 16px;
@@ -496,10 +482,6 @@ h1, h2, h3 {
 
 .card:hover {
   border-color: rgba(250, 204, 21, 0.32);
-  box-shadow:
-    0 18px 40px -10px rgba(0, 0, 0, 0.8),
-    0 0 24px rgba(250, 204, 21, 0.08),
-    inset 0 1.5px 0 rgba(255, 234, 158, 0.28);
 }
 
 .hero-glass {
@@ -826,7 +808,6 @@ h1, h2, h3 {
 
 .auth-card {
   overflow: visible;
-  contain: layout;
 }
 
 .roll-dropdown-input {
@@ -865,9 +846,7 @@ h1, h2, h3 {
   z-index: 45;
   border-radius: 14px;
   border: 1px solid rgba(250, 204, 21, 0.34);
-  background: rgba(12, 16, 28, 0.96);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
+  background: rgba(12, 16, 28, 0.98);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
   padding: 6px;
   display: flex;
@@ -974,9 +953,7 @@ h1, h2, h3 {
   padding: 6px;
   border-radius: 24px;
   background:
-    linear-gradient(145deg, rgba(255, 255, 255, 0.08), rgba(12, 16, 28, 0.92));
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+    linear-gradient(145deg, rgba(255, 255, 255, 0.08), rgba(12, 16, 28, 0.96));
   border: 1px solid rgba(250, 204, 21, 0.28);
   box-shadow:
     0 14px 32px rgba(0, 0, 0, 0.65),
@@ -1153,8 +1130,7 @@ h1, h2, h3 {
   margin-left: auto;
   z-index: 60;
   background:
-    linear-gradient(135deg, rgba(250, 204, 21, 0.16), rgba(12, 16, 28, 0.94));
-  backdrop-filter: blur(20px);
+    linear-gradient(135deg, rgba(250, 204, 21, 0.16), rgba(12, 16, 28, 0.97));
   border: 1px solid rgba(250, 204, 21, 0.45);
   color: #fef08a;
   padding: 11px 14px;
@@ -1165,5 +1141,4 @@ h1, h2, h3 {
   display: flex;
   align-items: center;
   gap: 8px;
-  animation: fadeSlideUp 0.25s var(--ease-spring) both;
 }

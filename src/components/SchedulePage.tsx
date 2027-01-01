@@ -66,7 +66,18 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
 }) => {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 60000);
+    const id = setInterval(() => {
+      const next = new Date();
+      setNow((prev) => {
+        const prevDay = toLocalDateISO(prev);
+        const nextDay = toLocalDateISO(next);
+        const hr = next.getHours();
+        if (prevDay !== nextDay || (hr >= 8 && hr <= 17)) {
+          return next;
+        }
+        return prev;
+      });
+    }, 60000);
     return () => clearInterval(id);
   }, []);
 

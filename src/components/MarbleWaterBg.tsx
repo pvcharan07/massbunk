@@ -5,9 +5,10 @@ interface MarbleWaterBgProps {
 }
 
 /**
- * Ultra-lightweight, zero-buffering animated liquid marble water-wave background.
- * Caches static gradients onto an offscreen canvas and renders waves at 0.5x scale (~28fps)
- * so mobile and low-power GPUs stay completely lag-free.
+ * Rock-solid, anti-blink animated liquid marble water-wave background.
+ * - Ignores mobile URL-bar height-only resize jitter so scrolling never clears/flashes the canvas.
+ * - Draws synchronously after any real resize (orientation/desktop) so a blank frame is impossible.
+ * - Caches static gradients offscreen and renders waves at 0.5x scale (~24fps) for zero buffering.
  */
 export const MarbleWaterBg: React.FC<MarbleWaterBgProps> = ({ theme }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -27,10 +28,28 @@ export const MarbleWaterBg: React.FC<MarbleWaterBgProps> = ({ theme }) => {
 
     let width = 0;
     let height = 0;
+    let prevWinW = 0;
+    let prevWinH = 0;
     let rafId = 0;
     let t = 0;
     let lastTime = 0;
     const isLight = theme === 'light';
+
+    const waveConfigs = isLight
+      ? [
+          { yFrac: 0.22, amp: 18, freq: 0.0084, speed: 1.0, fill: 'rgba(139, 94, 60, 0.11)', vein: 'rgba(255, 255, 255, 0.75)', veinW: 1.1 },
+          { yFrac: 0.38, amp: 22, freq: 0.0068, speed: -0.85, fill: 'rgba(180, 120, 68, 0.12)', vein: 'rgba(217, 119, 6, 0.35)', veinW: 1.0 },
+          { yFrac: 0.55, amp: 20, freq: 0.0096, speed: 1.25, fill: 'rgba(92, 58, 33, 0.09)', vein: 'rgba(255, 250, 240, 0.85)', veinW: 1.2 },
+          { yFrac: 0.72, amp: 24, freq: 0.0062, speed: -1.1, fill: 'rgba(168, 115, 72, 0.14)', vein: 'rgba(146, 64, 14, 0.28)', veinW: 0.9 },
+          { yFrac: 0.88, amp: 16, freq: 0.0104, speed: 0.9, fill: 'rgba(120, 74, 42, 0.12)', vein: 'rgba(255, 255, 255, 0.65)', veinW: 1.0 },
+        ]
+      : [
+          { yFrac: 0.2, amp: 18, freq: 0.0084, speed: 1.0, fill: 'rgba(250, 204, 21, 0.055)', vein: 'rgba(254, 240, 138, 0.34)', veinW: 1.1 },
+          { yFrac: 0.36, amp: 22, freq: 0.0066, speed: -0.85, fill: 'rgba(245, 158, 11, 0.065)', vein: 'rgba(251, 191, 36, 0.28)', veinW: 0.9 },
+          { yFrac: 0.53, amp: 20, freq: 0.0092, speed: 1.2, fill: 'rgba(255, 255, 255, 0.035)', vein: 'rgba(255, 250, 220, 0.38)', veinW: 1.2 },
+          { yFrac: 0.7, amp: 24, freq: 0.006, speed: -1.05, fill: 'rgba(217, 119, 6, 0.075)', vein: 'rgba(253, 224, 71, 0.26)', veinW: 0.9 },
+          { yFrac: 0.86, amp: 17, freq: 0.01, speed: 0.95, fill: 'rgba(250, 204, 21, 0.06)', vein: 'rgba(254, 240, 138, 0.3)', veinW: 1.0 },
+        ];
 
     const buildStaticBackdrop = () => {
       if (!bgCtx || width === 0 || height === 0) return;
@@ -70,47 +89,11 @@ export const MarbleWaterBg: React.FC<MarbleWaterBgProps> = ({ theme }) => {
       }
     };
 
-    const resize = () => {
-      // 0.5x internal resolution cuts pixel fill work by 75% while keeping waves silky smooth
-      width = Math.max(240, Math.floor(window.innerWidth * 0.5));
-      height = Math.max(240, Math.floor(window.innerHeight * 0.5));
-      canvas.width = width;
-      canvas.height = height;
-      buildStaticBackdrop();
-    };
-
-    resize();
-    window.addEventListener('resize', resize, { passive: true });
-
-    const waveConfigs = isLight
-      ? [
-          { yFrac: 0.22, amp: 18, freq: 0.0084, speed: 1.0, fill: 'rgba(139, 94, 60, 0.11)', vein: 'rgba(255, 255, 255, 0.75)', veinW: 1.1 },
-          { yFrac: 0.38, amp: 22, freq: 0.0068, speed: -0.85, fill: 'rgba(180, 120, 68, 0.12)', vein: 'rgba(217, 119, 6, 0.35)', veinW: 1.0 },
-          { yFrac: 0.55, amp: 20, freq: 0.0096, speed: 1.25, fill: 'rgba(92, 58, 33, 0.09)', vein: 'rgba(255, 250, 240, 0.85)', veinW: 1.2 },
-          { yFrac: 0.72, amp: 24, freq: 0.0062, speed: -1.1, fill: 'rgba(168, 115, 72, 0.14)', vein: 'rgba(146, 64, 14, 0.28)', veinW: 0.9 },
-          { yFrac: 0.88, amp: 16, freq: 0.0104, speed: 0.9, fill: 'rgba(120, 74, 42, 0.12)', vein: 'rgba(255, 255, 255, 0.65)', veinW: 1.0 },
-        ]
-      : [
-          { yFrac: 0.2, amp: 18, freq: 0.0084, speed: 1.0, fill: 'rgba(250, 204, 21, 0.055)', vein: 'rgba(254, 240, 138, 0.34)', veinW: 1.1 },
-          { yFrac: 0.36, amp: 22, freq: 0.0066, speed: -0.85, fill: 'rgba(245, 158, 11, 0.065)', vein: 'rgba(251, 191, 36, 0.28)', veinW: 0.9 },
-          { yFrac: 0.53, amp: 20, freq: 0.0092, speed: 1.2, fill: 'rgba(255, 255, 255, 0.035)', vein: 'rgba(255, 250, 220, 0.38)', veinW: 1.2 },
-          { yFrac: 0.7, amp: 24, freq: 0.006, speed: -1.05, fill: 'rgba(217, 119, 6, 0.075)', vein: 'rgba(253, 224, 71, 0.26)', veinW: 0.9 },
-          { yFrac: 0.86, amp: 17, freq: 0.01, speed: 0.95, fill: 'rgba(250, 204, 21, 0.06)', vein: 'rgba(254, 240, 138, 0.3)', veinW: 1.0 },
-        ];
-
-    const drawFrame = (timeMs: number) => {
-      if (!prefersReducedMotion) {
-        if (timeMs - lastTime < 36) {
-          rafId = requestAnimationFrame(drawFrame);
-          return;
-        }
-        lastTime = timeMs;
-        t += 0.014;
-      }
-
+    const paintWavesSync = () => {
+      if (width === 0 || height === 0) return;
       ctx.drawImage(bgCanvas, 0, 0);
 
-      const stepX = Math.max(14, Math.floor(width / 26));
+      const stepX = Math.max(16, Math.floor(width / 24));
       for (let wIdx = 0; wIdx < waveConfigs.length; wIdx++) {
         const w = waveConfigs[wIdx];
         const baseY = height * w.yFrac;
@@ -136,6 +119,40 @@ export const MarbleWaterBg: React.FC<MarbleWaterBgProps> = ({ theme }) => {
         ctx.fillStyle = w.fill;
         ctx.fill();
       }
+    };
+
+    const resize = (force = false) => {
+      const winW = window.innerWidth;
+      const winH = window.screen?.height ? Math.max(window.innerHeight, window.screen.height * 0.9) : window.innerHeight;
+      // Ignore mobile browser URL bar show/hide height changes during scroll
+      if (!force && Math.abs(winW - prevWinW) < 8 && Math.abs(winH - prevWinH) < 160) {
+        return;
+      }
+      prevWinW = winW;
+      prevWinH = winH;
+      width = Math.max(240, Math.floor(winW * 0.5));
+      height = Math.max(240, Math.floor(winH * 0.5));
+      canvas.width = width;
+      canvas.height = height;
+      buildStaticBackdrop();
+      paintWavesSync();
+    };
+
+    resize(true);
+    const onResize = () => resize(false);
+    window.addEventListener('resize', onResize, { passive: true });
+
+    const drawFrame = (timeMs: number) => {
+      if (!prefersReducedMotion) {
+        if (timeMs - lastTime < 42) {
+          rafId = requestAnimationFrame(drawFrame);
+          return;
+        }
+        lastTime = timeMs;
+        t += 0.015;
+      }
+
+      paintWavesSync();
 
       if (!prefersReducedMotion) {
         rafId = requestAnimationFrame(drawFrame);
@@ -155,7 +172,7 @@ export const MarbleWaterBg: React.FC<MarbleWaterBgProps> = ({ theme }) => {
 
     return () => {
       cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', resize);
+      window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [theme]);
@@ -166,11 +183,13 @@ export const MarbleWaterBg: React.FC<MarbleWaterBgProps> = ({ theme }) => {
       aria-hidden="true"
       style={{
         position: 'fixed',
-        inset: 0,
-        width: '100%',
-        height: '100%',
+        top: 0,
+        left: 0,
+        width: '100vw',
+        height: '100lvh',
         zIndex: -1,
         pointerEvents: 'none',
+        transform: 'translate3d(0, 0, 0)',
       }}
     />
   );

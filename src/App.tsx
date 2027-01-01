@@ -54,6 +54,8 @@ export const App: React.FC = () => {
   const [realtimeLive, setRealtimeLive] = useState(false);
   const lastMutationAtRef = useRef(0);
   const loadedSectionRef = useRef<string | null>(null);
+  const storeRef = useRef<StudentStore | null>(store);
+  storeRef.current = store;
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -110,7 +112,11 @@ export const App: React.FC = () => {
       // Skip redundant fetch caused by our own optimistic mutation within the last 1.5s
       if (Date.now() - lastMutationAtRef.current < 1500) return;
       apiFetchMe()
-        .then((fresh) => setStore(fresh))
+        .then((fresh) => {
+          if (JSON.stringify(fresh) !== JSON.stringify(storeRef.current)) {
+            setStore(fresh);
+          }
+        })
         .catch(() => {});
     });
     es.addEventListener('timetable_updated', () => {

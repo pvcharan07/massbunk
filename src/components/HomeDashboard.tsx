@@ -57,7 +57,19 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 }) => {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 60000);
+    const id = setInterval(() => {
+      const next = new Date();
+      setNow((prev) => {
+        const prevDay = toLocalDateISO(prev);
+        const nextDay = toLocalDateISO(next);
+        const hr = next.getHours();
+        // Avoid mid-scroll re-renders outside class hours unless the calendar day flips
+        if (prevDay !== nextDay || (hr >= 8 && hr <= 17)) {
+          return next;
+        }
+        return prev;
+      });
+    }, 60000);
     return () => clearInterval(id);
   }, []);
 
@@ -278,20 +290,21 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     return days;
   }, [attendance, timetable, semesterStartISO, profile.lastWorkingDay, todayISO, historyFilter, historyDateSearch, now]);
 
+  const scrolledAllOnceRef = useRef(false);
   useEffect(() => {
-    if (
-      historyFilter === 'all' &&
-      !historyDateSearch &&
-      historyListRef.current &&
-      todayHistoryRef.current
-    ) {
+    if (historyFilter !== 'all' || historyDateSearch) {
+      scrolledAllOnceRef.current = false;
+      return;
+    }
+    if (!scrolledAllOnceRef.current && historyListRef.current && todayHistoryRef.current) {
+      scrolledAllOnceRef.current = true;
       const container = historyListRef.current;
       const target = todayHistoryRef.current;
       requestAnimationFrame(() => {
         container.scrollTop = target.offsetTop;
       });
     }
-  }, [attendanceHistory, historyFilter, historyDateSearch]);
+  }, [historyFilter, historyDateSearch, attendanceHistory.length]);
 
   // Exact integer-arithmetic semester recommendation based on completed + remaining scheduled classes
   const recommendation = useMemo(
@@ -1472,7 +1485,15 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         ) : (
           <div
             ref={historyListRef}
-            style={{ display: 'flex', flexDirection: 'column', gap: 12, maxHeight: 420, overflowY: 'auto', position: 'relative' }}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+              maxHeight: 420,
+              overflowY: 'auto',
+              overscrollBehavior: 'contain',
+              position: 'relative',
+            }}
           >
             {attendanceHistory.map((day) => (
               <div
@@ -1483,6 +1504,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   borderRadius: 12,
                   padding: 12,
                   background: day.isToday ? 'var(--primary-soft)' : 'var(--surface-muted)',
+                  contentVisibility: 'auto',
+                  containIntrinsicSize: 'auto 220px',
                 }}
               >
                 <div
