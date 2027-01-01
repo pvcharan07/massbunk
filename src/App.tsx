@@ -51,6 +51,13 @@ export const App: React.FC = () => {
     const saved = localStorage.getItem('massbunk_theme_v3');
     return saved === 'light' ? 'light' : 'dark';
   });
+  const [customWallpaper, setCustomWallpaper] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('massbunk_custom_wallpaper_v1');
+    } catch {
+      return null;
+    }
+  });
   const [realtimeLive, setRealtimeLive] = useState(false);
   const lastMutationAtRef = useRef(0);
   const loadedSectionRef = useRef<string | null>(null);
@@ -61,6 +68,19 @@ export const App: React.FC = () => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('massbunk_theme_v3', theme);
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-wallpaper', customWallpaper ? 'custom' : 'default');
+    try {
+      if (customWallpaper) {
+        localStorage.setItem('massbunk_custom_wallpaper_v1', customWallpaper);
+      } else {
+        localStorage.removeItem('massbunk_custom_wallpaper_v1');
+      }
+    } catch {
+      // Ignore quota error gracefully
+    }
+  }, [customWallpaper]);
 
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -364,7 +384,7 @@ export const App: React.FC = () => {
   if (adminEmail) {
     return (
       <>
-        <MarbleWaterBg theme={theme} />
+        <MarbleWaterBg theme={theme} customWallpaper={customWallpaper} />
         <AdminPanel
           adminEmail={adminEmail}
           onSignOut={() => {
@@ -379,7 +399,7 @@ export const App: React.FC = () => {
   if (!store) {
     return (
       <>
-        <MarbleWaterBg theme={theme} />
+        <MarbleWaterBg theme={theme} customWallpaper={customWallpaper} />
         <div style={{ position: 'fixed', top: 12, right: 12, zIndex: 50 }}>
           {renderThemeButton()}
         </div>
@@ -393,7 +413,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-shell">
-      <MarbleWaterBg theme={theme} />
+      <MarbleWaterBg theme={theme} customWallpaper={customWallpaper} />
       <header className="top-bar">
         <div className="top-bar-inner">
           <div className="brand-group">
@@ -456,6 +476,11 @@ export const App: React.FC = () => {
           <ProfilePage
             store={store}
             timetable={timetable}
+            customWallpaper={customWallpaper}
+            onSetWallpaper={(wp) => {
+              setCustomWallpaper(wp);
+              showToast(wp ? 'Custom wallpaper + iOS Liquid Glass applied!' : 'Restored default Live Marble Waves');
+            }}
             onUpdateProfile={handleUpdateProfile}
             onSignOut={handleSignOut}
           />

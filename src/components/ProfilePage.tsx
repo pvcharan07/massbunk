@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
+  AlertCircle,
   Award,
   Building2,
   CalendarRange,
@@ -7,26 +8,64 @@ import {
   Edit3,
   GraduationCap,
   Hash,
+  Image as ImageIcon,
+  KeyRound,
+  Lock,
   LogOut,
   Mail,
   RotateCcw,
   Save,
   ShieldCheck,
+  Sparkles,
+  Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { SectionId, SectionTimetable, StudentStore } from '../types';
+import {
+  apiChangePassword,
+  apiResetForgotPassword,
+  apiVerifyForgotEmail,
+} from '../utils/api';
 import { deriveLastWorkingDayFromEffective } from '../utils/attendance';
 
 interface ProfilePageProps {
   store: StudentStore;
   timetable: SectionTimetable;
+  customWallpaper: string | null;
+  onSetWallpaper: (wp: string | null) => void;
   onUpdateProfile: (patch: Partial<StudentStore['profile']>) => Promise<void> | void;
   onSignOut: () => void;
 }
 
+const IOS_WALLPAPER_PRESETS: Array<{ name: string; value: string }> = [
+  {
+    name: 'Aurora Silk',
+    value:
+      'radial-gradient(circle at 18% 20%, #38bdf8 0%, transparent 45%), radial-gradient(circle at 82% 24%, #a855f7 0%, transparent 48%), radial-gradient(circle at 50% 82%, #f43f5e 0%, transparent 52%), linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #311042 100%)',
+  },
+  {
+    name: 'Ocean Dusk',
+    value:
+      'radial-gradient(circle at 20% 25%, #2dd4bf 0%, transparent 48%), radial-gradient(circle at 80% 75%, #3b82f6 0%, transparent 52%), linear-gradient(145deg, #042f2e 0%, #0f172a 55%, #172554 100%)',
+  },
+  {
+    name: 'Royal Ember',
+    value:
+      'radial-gradient(circle at 22% 18%, #fbbf24 0%, transparent 46%), radial-gradient(circle at 80% 70%, #ea580c 0%, transparent 50%), linear-gradient(135deg, #1c1917 0%, #431407 52%, #0f172a 100%)',
+  },
+  {
+    name: 'Emerald Mist',
+    value:
+      'radial-gradient(circle at 25% 20%, #34d399 0%, transparent 48%), radial-gradient(circle at 75% 80%, #06b6d4 0%, transparent 50%), linear-gradient(145deg, #022c22 0%, #064e3b 50%, #0c4a6e 100%)',
+  },
+];
+
 export const ProfilePage: React.FC<ProfilePageProps> = ({
   store,
   timetable,
+  customWallpaper,
+  onSetWallpaper,
   onUpdateProfile,
   onSignOut,
 }) => {
@@ -37,6 +76,117 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [lastWorkingDay, setLastWorkingDay] = useState(profile.lastWorkingDay);
   const [section, setSection] = useState<SectionId>(profile.section);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  // Password & Security states
+  const [pwdMode, setPwdMode] = useState<'change' | 'forgot'>('change');
+  const [curPwd, setCurPwd] = useState('');
+  const [newPwd, setNewPwd] = useState('');
+  const [confirmPwd, setConfirmPwd] = useState('');
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotToken, setForgotToken] = useState<string | null>(null);
+  const [pwdMsg, setPwdMsg] = useState<string | null>(null);
+  const [pwdErr, setPwdErr] = useState<string | null>(null);
+  const [pwdLoading, setPwdLoading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleWallpaperUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 1440;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressed = canvas.toDataURL('image/jpeg', 0.84);
+        onSetWallpaper(compressed);
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwdErr(null);
+    setPwdMsg(null);
+    if (!/^\d{6}$/.test(curPwd)) {
+      setPwdErr('Current password must be 6 numeric digits.');
+      return;
+    }
+    if (!/^\d{6}$/.test(newPwd)) {
+      setPwdErr('New password must be exactly 6 numeric digits (0–9).');
+      return;
+    }
+    if (newPwd !== confirmPwd) {
+      setPwdErr('New password and confirmation do not match.');
+      return;
+    }
+    setPwdLoading(true);
+    try {
+      await apiChangePassword(curPwd, newPwd);
+      setCurPwd('');
+      setNewPwd('');
+      setConfirmPwd('');
+      setPwdMsg('Password changed successfully!');
+    } catch (err) {
+      setPwdErr(err instanceof Error ? err.message : 'Failed to change password.');
+    } finally {
+      setPwdLoading(false);
+    }
+  };
+
+  const handleForgotPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwdErr(null);
+    setPwdMsg(null);
+    setPwdLoading(true);
+    try {
+      if (!forgotToken) {
+        const res = await apiVerifyForgotEmail(
+          profile.rollNumber,
+          forgotEmail.trim().toLowerCase()
+        );
+        setForgotToken(res.resetToken);
+        setNewPwd('');
+        setConfirmPwd('');
+        setPwdMsg('Email matched! Enter your new 6-digit password below.');
+      } else {
+        if (!/^\d{6}$/.test(newPwd)) {
+          setPwdErr('New password must be exactly 6 numeric digits (0–9).');
+          setPwdLoading(false);
+          return;
+        }
+        if (newPwd !== confirmPwd) {
+          setPwdErr('New password and confirmation do not match.');
+          setPwdLoading(false);
+          return;
+        }
+        await apiResetForgotPassword(
+          profile.rollNumber,
+          forgotEmail.trim().toLowerCase(),
+          forgotToken,
+          newPwd
+        );
+        setForgotToken(null);
+        setForgotEmail('');
+        setNewPwd('');
+        setConfirmPwd('');
+        setPwdMsg('Password reset successfully!');
+      }
+    } catch (err) {
+      setPwdErr(err instanceof Error ? err.message : 'Failed to verify or reset password.');
+    } finally {
+      setPwdLoading(false);
+    }
+  };
 
   const initials =
     profile.name
@@ -301,6 +451,266 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </form>
         </div>
       )}
+
+      {/* Custom Wallpaper + iOS Liquid Glass Theme */}
+      <div className="card">
+        <div className="card-header">
+          <h3 className="card-title">
+            <ImageIcon size={18} /> Wallpaper &amp; iOS Liquid Glass
+          </h3>
+          <span className={`badge ${customWallpaper ? 'badge-present' : 'badge-neutral'}`}>
+            {customWallpaper ? (
+              <>
+                <Sparkles size={12} /> iOS Glass Active
+              </>
+            ) : (
+              'Live Marble Waves'
+            )}
+          </span>
+        </div>
+
+        <p style={{ margin: '0 0 12px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+          Pick a wallpaper preset or upload your own photo to enable frosted{' '}
+          <strong>iOS Liquid Glass</strong> across every card, bar, and button.
+        </p>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleWallpaperUpload}
+          style={{ display: 'none' }}
+        />
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Upload size={14} /> Upload Custom Wallpaper
+          </button>
+          {customWallpaper && (
+            <button
+              type="button"
+              className="btn btn-sm btn-absent"
+              onClick={() => onSetWallpaper(null)}
+            >
+              <Trash2 size={14} /> Use Live Marble Waves
+            </button>
+          )}
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+          {IOS_WALLPAPER_PRESETS.map((preset) => {
+            const active = customWallpaper === preset.value;
+            return (
+              <button
+                key={preset.name}
+                type="button"
+                className={`btn btn-sm ${active ? 'btn-primary' : ''}`}
+                onClick={() => onSetWallpaper(preset.value)}
+                style={{ justifyContent: 'flex-start', padding: '8px 10px' }}
+              >
+                <span
+                  style={{
+                    width: 18,
+                    height: 18,
+                    borderRadius: 6,
+                    background: preset.value,
+                    border: '1px solid rgba(255,255,255,0.45)',
+                    flexShrink: 0,
+                  }}
+                />
+                <span>{preset.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Password & Security (Change Password + Forgot Password) */}
+      <div className="card">
+        <div className="card-header">
+          <h3 className="card-title">
+            <KeyRound size={18} /> Password &amp; Security
+          </h3>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${pwdMode === 'change' ? 'btn-primary' : ''}`}
+              onClick={() => {
+                setPwdMode('change');
+                setForgotToken(null);
+                setPwdErr(null);
+                setPwdMsg(null);
+              }}
+            >
+              Change Pass
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${pwdMode === 'forgot' ? 'btn-primary' : ''}`}
+              onClick={() => {
+                setPwdMode('forgot');
+                setForgotToken(null);
+                setPwdErr(null);
+                setPwdMsg(null);
+              }}
+            >
+              Forgot Pass
+            </button>
+          </div>
+        </div>
+
+        {pwdMsg && (
+          <div className="alert alert-success" style={{ marginBottom: 12 }}>
+            <CheckCircle2 size={16} />
+            <span>{pwdMsg}</span>
+          </div>
+        )}
+        {pwdErr && (
+          <div className="alert alert-error" style={{ marginBottom: 12 }}>
+            <AlertCircle size={16} />
+            <span>{pwdErr}</span>
+          </div>
+        )}
+
+        {pwdMode === 'change' ? (
+          <form onSubmit={handleChangePassword} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="field">
+              <label htmlFor="cur-pwd">Current Password (6 Digits)</label>
+              <input
+                id="cur-pwd"
+                type="password"
+                inputMode="numeric"
+                maxLength={6}
+                pattern="\d{6}"
+                className="input mono"
+                placeholder="Enter current 6-digit PIN"
+                value={curPwd}
+                onChange={(e) => {
+                  setCurPwd(e.target.value.replace(/\D/g, '').slice(0, 6));
+                  setPwdErr(null);
+                }}
+                required
+              />
+            </div>
+            <div className="grid-2">
+              <div className="field">
+                <label htmlFor="new-pwd">New Password (6 Digits)</label>
+                <input
+                  id="new-pwd"
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  pattern="\d{6}"
+                  className="input mono"
+                  placeholder="6 numeric digits"
+                  value={newPwd}
+                  onChange={(e) => {
+                    setNewPwd(e.target.value.replace(/\D/g, '').slice(0, 6));
+                    setPwdErr(null);
+                  }}
+                  required
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="confirm-pwd">Confirm New Password</label>
+                <input
+                  id="confirm-pwd"
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  pattern="\d{6}"
+                  className="input mono"
+                  placeholder="Re-enter 6 digits"
+                  value={confirmPwd}
+                  onChange={(e) => {
+                    setConfirmPwd(e.target.value.replace(/\D/g, '').slice(0, 6));
+                    setPwdErr(null);
+                  }}
+                  required
+                />
+              </div>
+            </div>
+            <button type="submit" className="btn btn-primary" disabled={pwdLoading}>
+              <Lock size={14} /> {pwdLoading ? 'Updating...' : 'Update 6-Digit Password'}
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleForgotPasswordSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="field">
+              <label htmlFor="forgot-email">
+                Enter Registered Email for <span className="mono">{profile.rollNumber}</span>
+              </label>
+              <input
+                id="forgot-email"
+                type="email"
+                className="input"
+                placeholder="Enter your registered personal email"
+                value={forgotEmail}
+                disabled={Boolean(forgotToken)}
+                onChange={(e) => {
+                  setForgotEmail(e.target.value);
+                  setPwdErr(null);
+                }}
+                required
+              />
+            </div>
+
+            {forgotToken && (
+              <div className="grid-2">
+                <div className="field">
+                  <label htmlFor="forgot-new-pwd">New Password (6 Digits)</label>
+                  <input
+                    id="forgot-new-pwd"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={6}
+                    pattern="\d{6}"
+                    className="input mono"
+                    placeholder="6 numeric digits"
+                    value={newPwd}
+                    onChange={(e) => {
+                      setNewPwd(e.target.value.replace(/\D/g, '').slice(0, 6));
+                      setPwdErr(null);
+                    }}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="forgot-confirm-pwd">Confirm New Password</label>
+                  <input
+                    id="forgot-confirm-pwd"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={6}
+                    pattern="\d{6}"
+                    className="input mono"
+                    placeholder="Re-enter 6 digits"
+                    value={confirmPwd}
+                    onChange={(e) => {
+                      setConfirmPwd(e.target.value.replace(/\D/g, '').slice(0, 6));
+                      setPwdErr(null);
+                    }}
+                    required
+                  />
+                </div>
+              </div>
+            )}
+
+            <button type="submit" className="btn btn-primary" disabled={pwdLoading}>
+              <KeyRound size={14} />{' '}
+              {pwdLoading
+                ? 'Please wait...'
+                : forgotToken
+                ? 'Save New Password'
+                : 'Verify Registered Email'}
+            </button>
+          </form>
+        )}
+      </div>
     </div>
   );
 };

@@ -138,6 +138,41 @@ export async function apiUpdateProfile(
   return res.store;
 }
 
+export async function apiChangePassword(
+  currentPassword: string,
+  newPassword: string
+): Promise<void> {
+  await apiFetch<{ ok: boolean }>('/api/profile/change-password', {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+}
+
+export async function apiVerifyForgotEmail(
+  rollNumber: string,
+  email: string
+): Promise<{ verified: boolean; resetToken: string }> {
+  return apiFetch<{ verified: boolean; resetToken: string }>(
+    '/api/auth/forgot-password/verify-email',
+    {
+      method: 'POST',
+      body: JSON.stringify({ rollNumber, email }),
+    }
+  );
+}
+
+export async function apiResetForgotPassword(
+  rollNumber: string,
+  email: string,
+  resetToken: string,
+  newPassword: string
+): Promise<void> {
+  await apiFetch<{ ok: boolean }>('/api/auth/forgot-password/reset', {
+    method: 'POST',
+    body: JSON.stringify({ rollNumber, email, resetToken, newPassword }),
+  });
+}
+
 export async function apiMarkAttendance(
   period: TimetablePeriod,
   dateISO: string,

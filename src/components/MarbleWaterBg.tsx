@@ -2,18 +2,20 @@ import React, { useEffect, useRef } from 'react';
 
 interface MarbleWaterBgProps {
   theme: 'dark' | 'light';
+  customWallpaper?: string | null;
 }
 
 /**
- * Rock-solid, anti-blink animated liquid marble water-wave background.
- * - Ignores mobile URL-bar height-only resize jitter so scrolling never clears/flashes the canvas.
- * - Draws synchronously after any real resize (orientation/desktop) so a blank frame is impossible.
- * - Caches static gradients offscreen and renders waves at 0.5x scale (~24fps) for zero buffering.
+ * Background renderer:
+ * - When a custom wallpaper is active, renders the crisp static wallpaper + subtle readability scrim
+ *   so iOS Liquid Glass (backdrop-filter blur) works everywhere with zero frame-by-frame repaints.
+ * - Otherwise renders the rock-solid 0.5x offscreen-cached liquid marble water waves.
  */
-export const MarbleWaterBg: React.FC<MarbleWaterBgProps> = ({ theme }) => {
+export const MarbleWaterBg: React.FC<MarbleWaterBgProps> = ({ theme, customWallpaper }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
+    if (customWallpaper) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d', { alpha: false });
@@ -124,7 +126,6 @@ export const MarbleWaterBg: React.FC<MarbleWaterBgProps> = ({ theme }) => {
     const resize = (force = false) => {
       const winW = window.innerWidth;
       const winH = window.screen?.height ? Math.max(window.innerHeight, window.screen.height * 0.9) : window.innerHeight;
-      // Ignore mobile browser URL bar show/hide height changes during scroll
       if (!force && Math.abs(winW - prevWinW) < 8 && Math.abs(winH - prevWinH) < 160) {
         return;
       }
@@ -175,7 +176,48 @@ export const MarbleWaterBg: React.FC<MarbleWaterBgProps> = ({ theme }) => {
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [theme]);
+  }, [theme, customWallpaper]);
+
+  if (customWallpaper) {
+    const isGradient =
+      customWallpaper.startsWith('linear-gradient') ||
+      customWallpaper.startsWith('radial-gradient');
+    const bgStyle: React.CSSProperties = isGradient
+      ? { background: customWallpaper }
+      : {
+          backgroundImage: `url(${customWallpaper})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center center',
+          backgroundRepeat: 'no-repeat',
+        };
+    return (
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          width: '100vw',
+          height: '100lvh',
+          zIndex: -1,
+          pointerEvents: 'none',
+          transform: 'translate3d(0, 0, 0)',
+          ...bgStyle,
+        }}
+      >
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background:
+              theme === 'light'
+                ? 'rgba(255, 252, 248, 0.16)'
+                : 'rgba(6, 10, 20, 0.34)',
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <canvas

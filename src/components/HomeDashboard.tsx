@@ -453,11 +453,13 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             justifyContent: 'space-between',
           }}
         >
-          <div className="badge badge-primary" style={{ padding: '6px 12px', fontSize: 13 }}>
-            <Sparkles size={14} /> Notice Board: &ldquo;Small Steps. Big Achievements&rdquo;
+          <div className="badge badge-primary badge-wrap" style={{ padding: '7px 12px', fontSize: 12.5 }}>
+            <Sparkles size={14} style={{ flexShrink: 0 }} />
+            <span>Notice Board: &ldquo;Small Steps. Big Achievements&rdquo;</span>
           </div>
-          <div className="badge badge-pending" style={{ padding: '6px 12px', fontSize: 13 }}>
-            <ShieldAlert size={14} /> Stay above 85% attendance!
+          <div className="badge badge-pending badge-wrap" style={{ padding: '7px 12px', fontSize: 12.5 }}>
+            <ShieldAlert size={14} style={{ flexShrink: 0 }} />
+            <span>Stay above 85% attendance!</span>
           </div>
         </div>
       </div>
@@ -1489,9 +1491,13 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               display: 'flex',
               flexDirection: 'column',
               gap: 12,
-              maxHeight: 420,
-              overflowY: 'auto',
-              overscrollBehavior: 'contain',
+              ...(historyFilter === 'today' && !historyDateSearch
+                ? {}
+                : {
+                    maxHeight: 460,
+                    overflowY: 'auto',
+                    overscrollBehavior: 'auto',
+                  }),
               position: 'relative',
             }}
           >

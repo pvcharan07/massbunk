@@ -510,6 +510,121 @@ h1, h2, h3 {
   gap: 8px;
 }
 
+/* =========================================================
+   CUSTOM WALLPAPER MODE: Authentic iOS Liquid Glass Everywhere
+   ========================================================= */
+:root[data-wallpaper='custom'] .top-bar {
+  background: rgba(16, 20, 34, 0.42);
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+:root[data-wallpaper='custom'][data-theme='light'] .top-bar {
+  background: rgba(255, 255, 255, 0.56);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 8px 24px rgba(30, 20, 10, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+:root[data-wallpaper='custom'] .card,
+:root[data-wallpaper='custom'] .hero-glass {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.16), rgba(18, 22, 36, 0.38)) !important;
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow:
+    0 16px 38px rgba(0, 0, 0, 0.32),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+
+:root[data-wallpaper='custom'][data-theme='light'] .card,
+:root[data-wallpaper='custom'][data-theme='light'] .hero-glass {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.38)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.75) !important;
+  box-shadow:
+    0 14px 32px rgba(20, 24, 40, 0.14),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.92) !important;
+}
+
+:root[data-wallpaper='custom'] .bottom-nav-inner {
+  background: rgba(18, 22, 36, 0.48);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4), inset 0 1.5px 0 rgba(255, 255, 255, 0.36);
+}
+
+:root[data-wallpaper='custom'][data-theme='light'] .bottom-nav-inner {
+  background: rgba(255, 255, 255, 0.64);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 14px 32px rgba(20, 24, 40, 0.16), inset 0 1.5px 0 rgba(255, 255, 255, 0.95);
+}
+
+:root[data-wallpaper='custom'] .btn {
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(16px) saturate(170%);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+:root[data-wallpaper='custom'][data-theme='light'] .btn {
+  background: rgba(255, 255, 255, 0.62);
+  border-color: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 4px 12px rgba(20, 24, 40, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+:root[data-wallpaper='custom'] .btn-primary {
+  background: linear-gradient(135deg, rgba(254, 240, 138, 0.88), rgba(245, 158, 11, 0.86));
+  border-color: rgba(255, 255, 255, 0.62);
+}
+
+:root[data-wallpaper='custom'] .btn-present.active {
+  background: linear-gradient(135deg, rgba(110, 231, 183, 0.88), rgba(16, 185, 129, 0.86));
+}
+
+:root[data-wallpaper='custom'] .btn-absent.active {
+  background: linear-gradient(135deg, rgba(253, 164, 175, 0.88), rgba(244, 63, 94, 0.86));
+}
+
+:root[data-wallpaper='custom'] .input,
+:root[data-wallpaper='custom'] .select,
+:root[data-wallpaper='custom'] .textarea,
+:root[data-wallpaper='custom'] .calendar-day,
+:root[data-wallpaper='custom'] .badge,
+:root[data-wallpaper='custom'] .alert {
+  background-color: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(14px) saturate(165%);
+  -webkit-backdrop-filter: blur(14px) saturate(165%);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+:root[data-wallpaper='custom'][data-theme='light'] .input,
+:root[data-wallpaper='custom'][data-theme='light'] .select,
+:root[data-wallpaper='custom'][data-theme='light'] .textarea,
+:root[data-wallpaper='custom'][data-theme='light'] .calendar-day,
+:root[data-wallpaper='custom'][data-theme='light'] .badge,
+:root[data-wallpaper='custom'][data-theme='light'] .alert {
+  background-color: rgba(255, 255, 255, 0.56);
+  border-color: rgba(255, 255, 255, 0.75);
+}
+
+:root[data-wallpaper='custom'] .toast,
+:root[data-wallpaper='custom'] .roll-dropdown-menu {
+  background: rgba(18, 22, 36, 0.65);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+:root[data-wallpaper='custom'][data-theme='light'] .toast,
+:root[data-wallpaper='custom'][data-theme='light'] .roll-dropdown-menu {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(255, 255, 255, 0.85);
+}
+
 .grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -623,6 +738,14 @@ h1, h2, h3 {
   border: 1px solid transparent;
   white-space: nowrap;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.badge-wrap {
+  white-space: normal;
+  max-width: 100%;
+  line-height: 1.35;
+  text-align: left;
+  border-radius: 14px;
 }
 
 .badge-primary {
@@ -1141,4 +1264,119 @@ h1, h2, h3 {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* =========================================================
+   CUSTOM WALLPAPER MODE: Authentic iOS Liquid Glass Everywhere
+   ========================================================= */
+:root[data-wallpaper='custom'] .top-bar {
+  background: rgba(16, 20, 34, 0.42);
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+:root[data-wallpaper='custom'][data-theme='light'] .top-bar {
+  background: rgba(255, 255, 255, 0.56);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 8px 24px rgba(30, 20, 10, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+:root[data-wallpaper='custom'] .card,
+:root[data-wallpaper='custom'] .hero-glass {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.16), rgba(18, 22, 36, 0.38)) !important;
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow:
+    0 16px 38px rgba(0, 0, 0, 0.32),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+
+:root[data-wallpaper='custom'][data-theme='light'] .card,
+:root[data-wallpaper='custom'][data-theme='light'] .hero-glass {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.38)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.75) !important;
+  box-shadow:
+    0 14px 32px rgba(20, 24, 40, 0.14),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.92) !important;
+}
+
+:root[data-wallpaper='custom'] .bottom-nav-inner {
+  background: rgba(18, 22, 36, 0.48);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4), inset 0 1.5px 0 rgba(255, 255, 255, 0.36);
+}
+
+:root[data-wallpaper='custom'][data-theme='light'] .bottom-nav-inner {
+  background: rgba(255, 255, 255, 0.64);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 14px 32px rgba(20, 24, 40, 0.16), inset 0 1.5px 0 rgba(255, 255, 255, 0.95);
+}
+
+:root[data-wallpaper='custom'] .btn {
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(16px) saturate(170%);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+:root[data-wallpaper='custom'][data-theme='light'] .btn {
+  background: rgba(255, 255, 255, 0.62);
+  border-color: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 4px 12px rgba(20, 24, 40, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+:root[data-wallpaper='custom'] .btn-primary {
+  background: linear-gradient(135deg, rgba(254, 240, 138, 0.88), rgba(245, 158, 11, 0.86));
+  border-color: rgba(255, 255, 255, 0.62);
+}
+
+:root[data-wallpaper='custom'] .btn-present.active {
+  background: linear-gradient(135deg, rgba(110, 231, 183, 0.88), rgba(16, 185, 129, 0.86));
+}
+
+:root[data-wallpaper='custom'] .btn-absent.active {
+  background: linear-gradient(135deg, rgba(253, 164, 175, 0.88), rgba(244, 63, 94, 0.86));
+}
+
+:root[data-wallpaper='custom'] .input,
+:root[data-wallpaper='custom'] .select,
+:root[data-wallpaper='custom'] .textarea,
+:root[data-wallpaper='custom'] .calendar-day,
+:root[data-wallpaper='custom'] .badge,
+:root[data-wallpaper='custom'] .alert {
+  background-color: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(14px) saturate(165%);
+  -webkit-backdrop-filter: blur(14px) saturate(165%);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+:root[data-wallpaper='custom'][data-theme='light'] .input,
+:root[data-wallpaper='custom'][data-theme='light'] .select,
+:root[data-wallpaper='custom'][data-theme='light'] .textarea,
+:root[data-wallpaper='custom'][data-theme='light'] .calendar-day,
+:root[data-wallpaper='custom'][data-theme='light'] .badge,
+:root[data-wallpaper='custom'][data-theme='light'] .alert {
+  background-color: rgba(255, 255, 255, 0.56);
+  border-color: rgba(255, 255, 255, 0.75);
+}
+
+:root[data-wallpaper='custom'] .toast,
+:root[data-wallpaper='custom'] .roll-dropdown-menu {
+  background: rgba(18, 22, 36, 0.65);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+:root[data-wallpaper='custom'][data-theme='light'] .toast,
+:root[data-wallpaper='custom'][data-theme='light'] .roll-dropdown-menu {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(255, 255, 255, 0.85);
 }

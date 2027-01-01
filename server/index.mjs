@@ -21,6 +21,26 @@ const PORT = Number(process.env.PORT || 3001);
 const ADMIN_EMAIL = (process.env.MASSBUNK_ADMIN_EMAIL || 'pvcharan975@gmail.com').toLowerCase();
 const ADMIN_PASSWORD = process.env.MASSBUNK_ADMIN_PASSWORD || 'pvcharan12345PV';
 const ALL_ALLOWED_ROLLS = generateAllowedRollNumbers();
+const RESET_SECRET = crypto
+  .createHash('sha256')
+  .update(`massbunk_reset:${ADMIN_PASSWORD}:${process.env.DATABASE_URL || 'local'}`)
+  .digest();
+
+function createResetToken(roll, email) {
+  const exp = Date.now() + 10 * 60 * 1000;
+  const payload = `${roll}|${email}|${exp}`;
+  const sig = crypto.createHmac('sha256', RESET_SECRET).update(payload).digest('hex');
+  return `${exp}.${sig}`;
+}
+
+function verifyResetToken(token, roll, email) {
+  const [expStr, sig] = String(token || '').split('.');
+  const exp = Number(expStr);
+  if (!exp || !sig || Date.now() > exp) return false;
+  const payload = `${roll}|${email}|${exp}`;
+  const expectedSig = crypto.createHmac('sha256', RESET_SECRET).update(payload).digest('hex');
+  return sig.length === expectedSig.length && safeCompareStrings(sig, expectedSig);
+}
 
 // Per-IP rate limiter to block automated bot signups/logins
 const authAttemptsByIp = new Map();
@@ -400,6 +420,76 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { token, store }, req);
     }
 
+    if (pathname === '/api/auth/forgot-password/verify-email' && req.method === 'POST') {
+      if (!checkRateLimit(req, 20)) {
+        return sendJson(res, 429, { error: 'Too many attempts. Please wait a few minutes.' }, req);
+      }
+      const body = await readBody(req);
+      const roll = normalizeRollNumber(body.rollNumber);
+      const email = String(body.email || '').trim().toLowerCase();
+
+      if (!isValidAllowedRollNumber(roll)) {
+        return sendJson(res, 400, {
+          error: 'Roll number must be in 24HM1A3001–24HM1A30G7 or 25HM5A3001–25HM5A3011.',
+        });
+      }
+      if (!isValidEmail(email)) {
+        return sendJson(res, 400, { error: 'Please enter a valid personal email address.' });
+      }
+
+      const student = await db.get(
+        'SELECT roll_number, email FROM students WHERE roll_number = ?',
+        roll
+      );
+      if (!student) {
+        return sendJson(res, 404, { error: `No registered account found for ${roll}.` });
+      }
+      if (student.email !== email) {
+        return sendJson(res, 401, {
+          error: 'Entered email does not match the registered email for this roll number.',
+        });
+      }
+
+      const resetToken = createResetToken(roll, email);
+      return sendJson(res, 200, { verified: true, resetToken }, req);
+    }
+
+    if (pathname === '/api/auth/forgot-password/reset' && req.method === 'POST') {
+      if (!checkRateLimit(req, 20)) {
+        return sendJson(res, 429, { error: 'Too many attempts. Please wait a few minutes.' }, req);
+      }
+      const body = await readBody(req);
+      const roll = normalizeRollNumber(body.rollNumber);
+      const email = String(body.email || '').trim().toLowerCase();
+      const resetToken = String(body.resetToken || '');
+      const newPassword = String(body.newPassword || '');
+
+      if (!isValidAllowedRollNumber(roll) || !isValidEmail(email)) {
+        return sendJson(res, 400, { error: 'Valid roll number and email required.' });
+      }
+      if (!/^\d{6}$/.test(newPassword)) {
+        return sendJson(res, 400, { error: 'New password must be exactly 6 numeric digits (0–9).' });
+      }
+      if (!verifyResetToken(resetToken, roll, email)) {
+        return sendJson(res, 401, { error: 'Email verification expired or invalid. Please verify email again.' });
+      }
+
+      const student = await db.get(
+        'SELECT roll_number, email FROM students WHERE roll_number = ?',
+        roll
+      );
+      if (!student || student.email !== email) {
+        return sendJson(res, 401, { error: 'Email does not match this student account.' });
+      }
+
+      await db.run(
+        'UPDATE students SET password_hash = ? WHERE roll_number = ?',
+        await hashPassword(newPassword),
+        roll
+      );
+      return sendJson(res, 200, { ok: true }, req);
+    }
+
     if (pathname === '/api/auth/logout' && req.method === 'POST') {
       const auth = await getAuthenticatedRoll(req);
       if (auth) {
@@ -603,6 +693,29 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { store: await buildStudentPayload(auth.rollNumber) }, req);
       }
 
+      if (pathname === '/api/profile/change-password' && req.method === 'POST') {
+        const body = await readBody(req);
+        const currentPassword = String(body.currentPassword || '');
+        const newPassword = String(body.newPassword || '');
+        if (!/^\d{6}$/.test(newPassword)) {
+          return sendJson(res, 400, { error: 'New password must be exactly 6 numeric digits (0–9).' });
+        }
+        const student = await db.get(
+          'SELECT password_hash FROM students WHERE roll_number = ?',
+          auth.rollNumber
+        );
+        if (!student) return sendJson(res, 404, { error: 'Student not found.' });
+        if (!(await verifyPassword(currentPassword, student.password_hash))) {
+          return sendJson(res, 401, { error: 'Current password is incorrect.' });
+        }
+        await db.run(
+          'UPDATE students SET password_hash = ? WHERE roll_number = ?',
+          await hashPassword(newPassword),
+          auth.rollNumber
+        );
+        return sendJson(res, 200, { ok: true }, req);
+      }
+
       if (pathname === '/api/attendance' && req.method === 'PUT') {
         const body = await readBody(req);
         const dateISO = String(body.dateISO || '').slice(0, 10);
@@ -656,6 +769,29 @@ const server = http.createServer(async (req, res) => {
 
         broadcastStudentUpdate(auth.rollNumber);
         return sendJson(res, 200, { store: await buildStudentPayload(auth.rollNumber) }, req);
+      }
+
+      if (pathname === '/api/profile/change-password' && req.method === 'POST') {
+        const body = await readBody(req);
+        const currentPassword = String(body.currentPassword || '');
+        const newPassword = String(body.newPassword || '');
+        if (!/^\d{6}$/.test(newPassword)) {
+          return sendJson(res, 400, { error: 'New password must be exactly 6 numeric digits (0–9).' });
+        }
+        const student = await db.get(
+          'SELECT password_hash FROM students WHERE roll_number = ?',
+          auth.rollNumber
+        );
+        if (!student) return sendJson(res, 404, { error: 'Student not found.' });
+        if (!(await verifyPassword(currentPassword, student.password_hash))) {
+          return sendJson(res, 401, { error: 'Current password is incorrect.' });
+        }
+        await db.run(
+          'UPDATE students SET password_hash = ? WHERE roll_number = ?',
+          await hashPassword(newPassword),
+          auth.rollNumber
+        );
+        return sendJson(res, 200, { ok: true }, req);
       }
 
       if (pathname === '/api/attendance/batch' && req.method === 'PUT') {
@@ -713,6 +849,29 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { store: await buildStudentPayload(auth.rollNumber) }, req);
       }
 
+      if (pathname === '/api/profile/change-password' && req.method === 'POST') {
+        const body = await readBody(req);
+        const currentPassword = String(body.currentPassword || '');
+        const newPassword = String(body.newPassword || '');
+        if (!/^\d{6}$/.test(newPassword)) {
+          return sendJson(res, 400, { error: 'New password must be exactly 6 numeric digits (0–9).' });
+        }
+        const student = await db.get(
+          'SELECT password_hash FROM students WHERE roll_number = ?',
+          auth.rollNumber
+        );
+        if (!student) return sendJson(res, 404, { error: 'Student not found.' });
+        if (!(await verifyPassword(currentPassword, student.password_hash))) {
+          return sendJson(res, 401, { error: 'Current password is incorrect.' });
+        }
+        await db.run(
+          'UPDATE students SET password_hash = ? WHERE roll_number = ?',
+          await hashPassword(newPassword),
+          auth.rollNumber
+        );
+        return sendJson(res, 200, { ok: true }, req);
+      }
+
       if (pathname === '/api/attendance/submit' && req.method === 'POST') {
         const body = await readBody(req);
         const dateISO = String(body.dateISO || '').slice(0, 10);
@@ -763,6 +922,29 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { store: await buildStudentPayload(auth.rollNumber) }, req);
       }
 
+      if (pathname === '/api/profile/change-password' && req.method === 'POST') {
+        const body = await readBody(req);
+        const currentPassword = String(body.currentPassword || '');
+        const newPassword = String(body.newPassword || '');
+        if (!/^\d{6}$/.test(newPassword)) {
+          return sendJson(res, 400, { error: 'New password must be exactly 6 numeric digits (0–9).' });
+        }
+        const student = await db.get(
+          'SELECT password_hash FROM students WHERE roll_number = ?',
+          auth.rollNumber
+        );
+        if (!student) return sendJson(res, 404, { error: 'Student not found.' });
+        if (!(await verifyPassword(currentPassword, student.password_hash))) {
+          return sendJson(res, 401, { error: 'Current password is incorrect.' });
+        }
+        await db.run(
+          'UPDATE students SET password_hash = ? WHERE roll_number = ?',
+          await hashPassword(newPassword),
+          auth.rollNumber
+        );
+        return sendJson(res, 200, { ok: true }, req);
+      }
+
       if (pathname === '/api/attendance/undo-submit' && req.method === 'POST') {
         const body = await readBody(req);
         const dateISO = String(body.dateISO || '').slice(0, 10);
@@ -787,6 +969,29 @@ const server = http.createServer(async (req, res) => {
         );
         broadcastStudentUpdate(auth.rollNumber);
         return sendJson(res, 200, { store: await buildStudentPayload(auth.rollNumber) }, req);
+      }
+
+      if (pathname === '/api/profile/change-password' && req.method === 'POST') {
+        const body = await readBody(req);
+        const currentPassword = String(body.currentPassword || '');
+        const newPassword = String(body.newPassword || '');
+        if (!/^\d{6}$/.test(newPassword)) {
+          return sendJson(res, 400, { error: 'New password must be exactly 6 numeric digits (0–9).' });
+        }
+        const student = await db.get(
+          'SELECT password_hash FROM students WHERE roll_number = ?',
+          auth.rollNumber
+        );
+        if (!student) return sendJson(res, 404, { error: 'Student not found.' });
+        if (!(await verifyPassword(currentPassword, student.password_hash))) {
+          return sendJson(res, 401, { error: 'Current password is incorrect.' });
+        }
+        await db.run(
+          'UPDATE students SET password_hash = ? WHERE roll_number = ?',
+          await hashPassword(newPassword),
+          auth.rollNumber
+        );
+        return sendJson(res, 200, { ok: true }, req);
       }
 
       if (pathname === '/api/feedback' && req.method === 'POST') {

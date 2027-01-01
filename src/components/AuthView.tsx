@@ -1,16 +1,25 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
   CheckCircle2,
   ChevronDown,
   Info,
+  KeyRound,
   Lock,
   LogIn,
   Shield,
   UserPlus,
 } from 'lucide-react';
 import { SectionId, StudentStore } from '../types';
-import { apiAdminLogin, apiLogin, apiRegister, getLastLoginHints } from '../utils/api';
+import {
+  apiAdminLogin,
+  apiLogin,
+  apiRegister,
+  apiResetForgotPassword,
+  apiVerifyForgotEmail,
+  getLastLoginHints,
+} from '../utils/api';
 import {
   ALLOWED_ROLL_NUMBERS,
   isValidAllowedRollNumber,
@@ -28,11 +37,14 @@ export const AuthView: React.FC<AuthViewProps> = ({
   onAuthenticated,
   onAdminAuthenticated,
 }) => {
-  const [mode, setMode] = useState<'login' | 'register' | 'admin'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'admin' | 'forgot'>('login');
   const [rollNumber, setRollNumber] = useState(() => getLastLoginHints()?.rollNumber ?? '');
   const [email, setEmail] = useState(() => getLastLoginHints()?.email ?? '');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [forgotResetToken, setForgotResetToken] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [section, setSection] = useState<SectionId>('B');
   const [honeypot, setHoneypot] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +86,9 @@ export const AuthView: React.FC<AuthViewProps> = ({
     setRollNumber(upper);
     setRollFilterActive(true);
     setRollDropdownOpen(true);
+    setForgotResetToken(null);
     setError(null);
+    setSuccessMsg(null);
     if (isValidAllowedRollNumber(upper) && mode === 'register') {
       setSection(suggestSectionForRoll(upper));
     }
@@ -84,7 +98,9 @@ export const AuthView: React.FC<AuthViewProps> = ({
     setRollNumber(roll);
     setRollFilterActive(false);
     setRollDropdownOpen(false);
+    setForgotResetToken(null);
     setError(null);
+    setSuccessMsg(null);
     if (mode === 'register') {
       setSection(suggestSectionForRoll(roll));
     }
@@ -93,14 +109,15 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSuccessMsg(null);
 
     if (mode === 'admin') {
       if (honeypot.trim() !== '') {
-      setError('Automated submission blocked.');
-      return;
-    }
+        setError('Automated submission blocked.');
+        return;
+      }
 
-    setLoading(true);
+      setLoading(true);
       try {
         const res = await apiAdminLogin(email.trim().toLowerCase(), password);
         onAdminAuthenticated(res.email);
@@ -122,6 +139,46 @@ export const AuthView: React.FC<AuthViewProps> = ({
     const emailCheck = validateStudentEmail(email, normalizedRoll);
     if (!emailCheck.valid) {
       setError(emailCheck.reason ?? 'Invalid email address.');
+      return;
+    }
+
+    if (mode === 'forgot') {
+      setLoading(true);
+      try {
+        if (!forgotResetToken) {
+          const verified = await apiVerifyForgotEmail(normalizedRoll, emailCheck.normalizedEmail);
+          setForgotResetToken(verified.resetToken);
+          setPassword('');
+          setConfirmPassword('');
+          setSuccessMsg('Email matched! Enter your new 6-digit numeric password below.');
+        } else {
+          if (!/^\d{6}$/.test(password)) {
+            setError('New password must be exactly 6 numeric digits (0–9).');
+            setLoading(false);
+            return;
+          }
+          if (password !== confirmPassword) {
+            setError('New password and confirmation do not match.');
+            setLoading(false);
+            return;
+          }
+          await apiResetForgotPassword(
+            normalizedRoll,
+            emailCheck.normalizedEmail,
+            forgotResetToken,
+            password
+          );
+          setForgotResetToken(null);
+          setPassword('');
+          setConfirmPassword('');
+          setMode('login');
+          setSuccessMsg('Password updated! Please sign in with your new 6-digit password.');
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Password reset failed.');
+      } finally {
+        setLoading(false);
+      }
       return;
     }
 
@@ -189,11 +246,13 @@ export const AuthView: React.FC<AuthViewProps> = ({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, marginBottom: 18 }}>
             <button
               type="button"
-              className={`btn btn-sm ${mode === 'login' ? 'btn-primary' : ''}`}
+              className={`btn btn-sm ${mode === 'login' || mode === 'forgot' ? 'btn-primary' : ''}`}
               onClick={() => {
                 setMode('login');
+                setForgotResetToken(null);
                 setPassword((p) => p.replace(/\D/g, '').slice(0, 6));
                 setError(null);
+                setSuccessMsg(null);
               }}
             >
               <LogIn size={14} /> Sign In
@@ -203,8 +262,10 @@ export const AuthView: React.FC<AuthViewProps> = ({
               className={`btn btn-sm ${mode === 'register' ? 'btn-primary' : ''}`}
               onClick={() => {
                 setMode('register');
+                setForgotResetToken(null);
                 setPassword((p) => p.replace(/\D/g, '').slice(0, 6));
                 setError(null);
+                setSuccessMsg(null);
               }}
             >
               <UserPlus size={14} /> Register
@@ -214,9 +275,11 @@ export const AuthView: React.FC<AuthViewProps> = ({
               className={`btn btn-sm ${mode === 'admin' ? 'btn-primary' : ''}`}
               onClick={() => {
                 setMode('admin');
+                setForgotResetToken(null);
                 setEmail('');
                 setPassword('');
                 setError(null);
+                setSuccessMsg(null);
               }}
             >
               <Shield size={14} /> Admin
@@ -228,7 +291,13 @@ export const AuthView: React.FC<AuthViewProps> = ({
               <div className="alert alert-info" style={{ padding: '10px 12px', fontSize: 12.5, alignItems: 'center' }}>
                 <Info size={15} style={{ flexShrink: 0 }} />
                 <span>
-                  <strong>Note:</strong> Please kindly login with your roll number &amp; email only.
+                  {mode === 'forgot'
+                    ? 'Forgot Password: Enter your roll number & registered email. New password option unlocks only if your email matches.'
+                    : (
+                      <>
+                        <strong>Note:</strong> Please kindly login with your roll number &amp; email only.
+                      </>
+                    )}
                 </span>
               </div>
             )}
@@ -338,7 +407,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
             <div className="field">
               <label htmlFor="email-input">
-                {mode === 'admin' ? 'Admin Email' : 'Personal Email'}
+                {mode === 'admin' ? 'Admin Email' : mode === 'forgot' ? 'Registered Personal Email' : 'Personal Email'}
               </label>
               <input
                 id="email-input"
@@ -346,8 +415,10 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 className="input"
                 placeholder={mode === 'admin' ? 'Enter admin email' : 'e.g. yourname@gmail.com'}
                 value={email}
+                disabled={mode === 'forgot' && Boolean(forgotResetToken)}
                 onChange={(e) => {
                   setEmail(e.target.value);
+                  setForgotResetToken(null);
                   setError(null);
                 }}
                 required
@@ -372,43 +443,96 @@ export const AuthView: React.FC<AuthViewProps> = ({
               </div>
             )}
 
-            <div className="field">
-              <label htmlFor="password-input">
-                {mode === 'admin' ? 'Password' : 'Password (6 Numeric Digits Only)'}
-              </label>
-              <input
-                id="password-input"
-                type="password"
-                inputMode={mode === 'admin' ? 'text' : 'numeric'}
-                maxLength={mode === 'admin' ? undefined : 6}
-                pattern={mode === 'admin' ? undefined : '\\d{6}'}
-                className={`input ${mode === 'admin' ? '' : 'mono'}`}
-                placeholder={mode === 'admin' ? 'Enter admin password' : 'Enter 6-digit PIN (e.g. 123456)'}
-                value={password}
-                onChange={(e) => {
-                  const next =
-                    mode === 'admin'
-                      ? e.target.value
-                      : e.target.value.replace(/\D/g, '').slice(0, 6);
-                  setPassword(next);
-                  setError(null);
-                }}
-                required
-              />
-              {mode !== 'admin' && (
-                <div style={{ fontSize: 12 }}>
-                  {/^\d{6}$/.test(password) ? (
-                    <span style={{ color: 'var(--emerald)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <CheckCircle2 size={13} /> 6/6 numeric digits
-                    </span>
-                  ) : (
-                    <span style={{ color: 'var(--text-muted)' }}>
-                      Numbers only · {password.length}/6 digits
-                    </span>
+            {(mode !== 'forgot' || Boolean(forgotResetToken)) && (
+              <div className="field">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <label htmlFor="password-input">
+                    {mode === 'admin'
+                      ? 'Password'
+                      : mode === 'forgot'
+                      ? 'New Password (6 Numeric Digits Only)'
+                      : 'Password (6 Numeric Digits Only)'}
+                  </label>
+                  {mode === 'login' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('forgot');
+                        setForgotResetToken(null);
+                        setPassword('');
+                        setConfirmPassword('');
+                        setError(null);
+                        setSuccessMsg(null);
+                      }}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        color: 'var(--primary)',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}
+                    >
+                      Forgot Password?
+                    </button>
                   )}
                 </div>
-              )}
-            </div>
+                <input
+                  id="password-input"
+                  type="password"
+                  inputMode={mode === 'admin' ? 'text' : 'numeric'}
+                  maxLength={mode === 'admin' ? undefined : 6}
+                  pattern={mode === 'admin' ? undefined : '\\d{6}'}
+                  className={`input ${mode === 'admin' ? '' : 'mono'}`}
+                  placeholder={mode === 'admin' ? 'Enter admin password' : 'Enter 6-digit PIN (e.g. 123456)'}
+                  value={password}
+                  onChange={(e) => {
+                    const next =
+                      mode === 'admin'
+                        ? e.target.value
+                        : e.target.value.replace(/\D/g, '').slice(0, 6);
+                    setPassword(next);
+                    setError(null);
+                  }}
+                  required
+                />
+                {mode !== 'admin' && (
+                  <div style={{ fontSize: 12 }}>
+                    {/^\d{6}$/.test(password) ? (
+                      <span style={{ color: 'var(--emerald)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        <CheckCircle2 size={13} /> 6/6 numeric digits
+                      </span>
+                    ) : (
+                      <span style={{ color: 'var(--text-muted)' }}>
+                        Numbers only · {password.length}/6 digits
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {mode === 'forgot' && Boolean(forgotResetToken) && (
+              <div className="field">
+                <label htmlFor="confirm-password-input">Confirm New 6-Digit Password</label>
+                <input
+                  id="confirm-password-input"
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  pattern="\d{6}"
+                  className="input mono"
+                  placeholder="Re-enter 6-digit PIN"
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value.replace(/\D/g, '').slice(0, 6));
+                    setError(null);
+                  }}
+                  required
+                />
+              </div>
+            )}
 
             {/* Hidden honeypot field to block automated bot signups */}
             <input
@@ -421,6 +545,13 @@ export const AuthView: React.FC<AuthViewProps> = ({
               onChange={(e) => setHoneypot(e.target.value)}
               style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, opacity: 0 }}
             />
+
+            {successMsg && (
+              <div className="alert alert-success">
+                <CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>{successMsg}</span>
+              </div>
+            )}
 
             {error && (
               <div className="alert alert-error">
@@ -435,15 +566,36 @@ export const AuthView: React.FC<AuthViewProps> = ({
               style={{ padding: '11px 16px' }}
               disabled={loading}
             >
-              <Lock size={15} />
+              {mode === 'forgot' ? <KeyRound size={15} /> : <Lock size={15} />}
               {loading
                 ? 'Please wait...'
                 : mode === 'admin'
                 ? 'Sign In as Admin'
+                : mode === 'forgot'
+                ? forgotResetToken
+                  ? 'Save New Password'
+                  : 'Verify Email'
                 : mode === 'login'
                 ? 'Sign In to MassBunk'
                 : 'Create Student Account'}
             </button>
+
+            {mode === 'forgot' && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setMode('login');
+                  setForgotResetToken(null);
+                  setPassword('');
+                  setConfirmPassword('');
+                  setError(null);
+                  setSuccessMsg(null);
+                }}
+              >
+                <ArrowLeft size={14} /> Back to Sign In
+              </button>
+            )}
           </form>
         </div>
       </div>
