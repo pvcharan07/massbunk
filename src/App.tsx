@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Calendar, CheckCircle2, Home, Moon, Sun, User } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthView } from './components/AuthView';
@@ -51,6 +51,8 @@ export const App: React.FC = () => {
     return saved === 'light' ? 'light' : 'dark';
   });
   const [realtimeLive, setRealtimeLive] = useState(false);
+  const lastMutationAtRef = useRef(0);
+  const loadedSectionRef = useRef<string | null>(null);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -71,6 +73,7 @@ export const App: React.FC = () => {
       .then((loaded) => {
         setStore(loaded);
         saveLastLoginHints(loaded.profile.rollNumber, loaded.profile.email);
+        loadedSectionRef.current = loaded.profile.section;
         return apiLoadSectionTimetable(loaded.profile.section).then(setTimetable);
       })
       .catch((err: Error & { status?: number }) => {
@@ -84,7 +87,8 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (store) {
+    if (store && loadedSectionRef.current !== store.profile.section) {
+      loadedSectionRef.current = store.profile.section;
       apiLoadSectionTimetable(store.profile.section)
         .then(setTimetable)
         .catch(() => setTimetable(getOfficialTimetable(store.profile.section)));
@@ -102,6 +106,8 @@ export const App: React.FC = () => {
     const es = new EventSource(`/api/events?token=${encodeURIComponent(token)}`);
     es.addEventListener('connected', () => setRealtimeLive(true));
     es.addEventListener('store_updated', () => {
+      // Skip redundant fetch caused by our own optimistic mutation within the last 1.5s
+      if (Date.now() - lastMutationAtRef.current < 1500) return;
       apiFetchMe()
         .then((fresh) => setStore(fresh))
         .catch(() => {});
@@ -127,6 +133,7 @@ export const App: React.FC = () => {
   const handleAuthenticated = async (authenticatedStore: StudentStore) => {
     setCachedMe(authenticatedStore);
     saveLastLoginHints(authenticatedStore.profile.rollNumber, authenticatedStore.profile.email);
+    loadedSectionRef.current = authenticatedStore.profile.section;
     setStore(authenticatedStore);
     const tt = await apiLoadSectionTimetable(authenticatedStore.profile.section).catch(() =>
       getOfficialTimetable(authenticatedStore.profile.section)
@@ -137,6 +144,7 @@ export const App: React.FC = () => {
 
   const handleSignOut = async () => {
     await apiLogout();
+    loadedSectionRef.current = null;
     setStore(null);
   };
 
@@ -146,34 +154,57 @@ export const App: React.FC = () => {
     status: AttendanceStatus
   ) => {
     if (!store) return;
+    if (status !== 'present' && status !== 'absent') return;
+
+    const prevStore = store;
+    const key = `${dateISO}::${period.id}`;
+    const optimisticStore: StudentStore = {
+      ...store,
+      attendance: {
+        ...store.attendance,
+        [key]: {
+          status,
+          updatedAt: new Date().toISOString(),
+          subjectCode: period.subjectCode,
+          abbr: period.abbr,
+          subjectName: period.subjectName,
+        },
+      },
+    };
+    lastMutationAtRef.current = Date.now();
+    setCachedMe(optimisticStore);
+    setStore(optimisticStore);
+    showToast(`Saved ${period.abbr} as ${status === 'present' ? 'Present' : 'Absent'} for ${dateISO}`);
+
     try {
       const updated = await apiMarkAttendance(period, dateISO, status);
+      lastMutationAtRef.current = Date.now();
       setCachedMe(updated);
       setStore(updated);
-      if (status === 'pending') {
-        showToast(`Cleared ${period.abbr} for ${dateISO}`);
-      } else {
-        showToast(
-          `Saved ${period.abbr} as ${status === 'present' ? 'Present' : 'Absent'} for ${dateISO}`
-        );
-      }
     } catch (err) {
+      setCachedMe(prevStore);
+      setStore(prevStore);
       showToast(err instanceof Error ? err.message : 'Failed to save attendance');
     }
   };
 
   const handleSendFeedback = async (message: string) => {
     if (!store) return;
+    lastMutationAtRef.current = Date.now();
     const updated = await apiSendFeedback(message);
+    setCachedMe(updated);
     setStore(updated);
     showToast('Feedback saved!');
   };
 
   const handleUpdateProfile = async (patch: Partial<StudentStore['profile']>) => {
     if (!store) return;
+    lastMutationAtRef.current = Date.now();
     const updated = await apiUpdateProfile(patch);
+    setCachedMe(updated);
     setStore(updated);
     if (patch.section) {
+      loadedSectionRef.current = patch.section;
       const tt = await apiLoadSectionTimetable(patch.section).catch(() =>
         getOfficialTimetable(patch.section!)
       );
@@ -184,22 +215,53 @@ export const App: React.FC = () => {
 
   const handleSubmitDay = async (dateISO: string) => {
     if (!store) return;
+    const prevStore = store;
+    const optimisticStore: StudentStore = {
+      ...store,
+      submissions: {
+        ...store.submissions,
+        [dateISO]: new Date().toISOString(),
+      },
+    };
+    lastMutationAtRef.current = Date.now();
+    setCachedMe(optimisticStore);
+    setStore(optimisticStore);
+    showToast(`Submitted attendance for ${dateISO}. Undo available for 24 hours.`);
+
     try {
       const updated = await apiSubmitDay(dateISO);
+      lastMutationAtRef.current = Date.now();
+      setCachedMe(updated);
       setStore(updated);
-      showToast(`Submitted attendance for ${dateISO}. Undo available for 24 hours.`);
     } catch (err) {
+      setCachedMe(prevStore);
+      setStore(prevStore);
       showToast(err instanceof Error ? err.message : 'Failed to submit day');
     }
   };
 
   const handleUndoSubmitDay = async (dateISO: string) => {
     if (!store) return;
+    const prevStore = store;
+    const nextSubs = { ...(store.submissions || {}) };
+    delete nextSubs[dateISO];
+    const optimisticStore: StudentStore = {
+      ...store,
+      submissions: nextSubs,
+    };
+    lastMutationAtRef.current = Date.now();
+    setCachedMe(optimisticStore);
+    setStore(optimisticStore);
+    showToast(`Unlocked ${dateISO} for editing.`);
+
     try {
       const updated = await apiUndoSubmitDay(dateISO);
+      lastMutationAtRef.current = Date.now();
+      setCachedMe(updated);
       setStore(updated);
-      showToast(`Unlocked ${dateISO} for editing.`);
     } catch (err) {
+      setCachedMe(prevStore);
+      setStore(prevStore);
       showToast(err instanceof Error ? err.message : 'Cannot undo submission');
     }
   };

@@ -125,8 +125,8 @@ export const AuthView: React.FC<AuthViewProps> = ({
       return;
     }
 
-    if (password.length < 4) {
-      setError('Password must be at least 4 characters.');
+    if (!/^\d{6}$/.test(password)) {
+      setError('Password must be exactly 6 numeric digits (0–9).');
       return;
     }
 
@@ -192,6 +192,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
               className={`btn btn-sm ${mode === 'login' ? 'btn-primary' : ''}`}
               onClick={() => {
                 setMode('login');
+                setPassword((p) => p.replace(/\D/g, '').slice(0, 6));
                 setError(null);
               }}
             >
@@ -202,6 +203,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
               className={`btn btn-sm ${mode === 'register' ? 'btn-primary' : ''}`}
               onClick={() => {
                 setMode('register');
+                setPassword((p) => p.replace(/\D/g, '').slice(0, 6));
                 setError(null);
               }}
             >
@@ -371,19 +373,41 @@ export const AuthView: React.FC<AuthViewProps> = ({
             )}
 
             <div className="field">
-              <label htmlFor="password-input">Password</label>
+              <label htmlFor="password-input">
+                {mode === 'admin' ? 'Password' : 'Password (6 Numeric Digits Only)'}
+              </label>
               <input
                 id="password-input"
                 type="password"
-                className="input"
-                placeholder="Minimum 4 characters"
+                inputMode={mode === 'admin' ? 'text' : 'numeric'}
+                maxLength={mode === 'admin' ? undefined : 6}
+                pattern={mode === 'admin' ? undefined : '\\d{6}'}
+                className={`input ${mode === 'admin' ? '' : 'mono'}`}
+                placeholder={mode === 'admin' ? 'Enter admin password' : 'Enter 6-digit PIN (e.g. 123456)'}
                 value={password}
                 onChange={(e) => {
-                  setPassword(e.target.value);
+                  const next =
+                    mode === 'admin'
+                      ? e.target.value
+                      : e.target.value.replace(/\D/g, '').slice(0, 6);
+                  setPassword(next);
                   setError(null);
                 }}
                 required
               />
+              {mode !== 'admin' && (
+                <div style={{ fontSize: 12 }}>
+                  {/^\d{6}$/.test(password) ? (
+                    <span style={{ color: 'var(--emerald)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <CheckCircle2 size={13} /> 6/6 numeric digits
+                    </span>
+                  ) : (
+                    <span style={{ color: 'var(--text-muted)' }}>
+                      Numbers only · {password.length}/6 digits
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Hidden honeypot field to block automated bot signups */}

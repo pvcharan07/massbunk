@@ -251,7 +251,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
 
   const handleResetPassword = async (e: React.FormEvent, roll: string) => {
     e.preventDefault();
-    if (newPwd.length < 4) return;
+    if (!/^\d{6}$/.test(newPwd)) {
+      setError('Student password must be exactly 6 numeric digits (0–9).');
+      return;
+    }
     try {
       await apiAdminResetStudentPassword(roll, newPwd);
       setMsg(`Password updated for ${roll}`);
@@ -571,11 +574,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ adminEmail, onSignOut })
                                 </span>
                                 <input
                                   type="text"
-                                  className="input"
+                                  inputMode="numeric"
+                                  maxLength={6}
+                                  pattern="\d{6}"
+                                  className="input mono"
                                   style={{ width: 220, minHeight: 36, padding: '6px 10px' }}
-                                  placeholder="Min 4 characters"
+                                  placeholder="6-digit PIN (numbers only)"
                                   value={newPwd}
-                                  onChange={(e) => setNewPwd(e.target.value)}
+                                  onChange={(e) => setNewPwd(e.target.value.replace(/\D/g, '').slice(0, 6))}
                                   required
                                 />
                                 <button type="submit" className="btn btn-sm btn-primary">

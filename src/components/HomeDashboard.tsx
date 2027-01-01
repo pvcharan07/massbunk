@@ -57,7 +57,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 }) => {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 30000);
+    const id = setInterval(() => setNow(new Date()), 60000);
     return () => clearInterval(id);
   }, []);
 

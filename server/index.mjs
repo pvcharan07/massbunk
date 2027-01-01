@@ -2,6 +2,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { db, initDb } from './db.mjs';
@@ -52,16 +53,19 @@ async function getAuthenticatedAdmin(req) {
   return row ? { email: row.email, token } : null;
 }
 
-function hashPassword(password) {
+const scryptAsync = promisify(crypto.scrypt);
+const timetableCache = new Map();
+
+async function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `${salt}:${derived}`;
+  const derived = await scryptAsync(password, salt, 64);
+  return `${salt}:${derived.toString('hex')}`;
 }
 
-function verifyPassword(password, storedHash) {
+async function verifyPassword(password, storedHash) {
   const [salt, keyHex] = String(storedHash).split(':');
   if (!salt || !keyHex) return false;
-  const derived = crypto.scryptSync(password, salt, 64);
+  const derived = await scryptAsync(password, salt, 64);
   const storedBuf = Buffer.from(keyHex, 'hex');
   if (derived.length !== storedBuf.length) return false;
   return crypto.timingSafeEqual(derived, storedBuf);
@@ -318,8 +322,8 @@ const server = http.createServer(async (req, res) => {
       if (!name) {
         return sendJson(res, 400, { error: 'Full name is required.' });
       }
-      if (password.length < 4) {
-        return sendJson(res, 400, { error: 'Password must be at least 4 characters.' });
+      if (!/^\d{6}$/.test(password)) {
+        return sendJson(res, 400, { error: 'Password must be exactly 6 numeric digits (0–9).' });
       }
       if (!section) {
         return sendJson(res, 400, { error: 'Please select Section B or C.' });
@@ -337,7 +341,7 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      const passwordHash = hashPassword(password);
+      const passwordHash = await hashPassword(password);
       await db.run(
         'INSERT INTO students (roll_number, email, name, password_hash, section, target_percentage, last_working_day, created_at) VALUES (?, ?, ?, ?, ?, 85, ?, ?)',
         roll,
@@ -368,6 +372,9 @@ const server = http.createServer(async (req, res) => {
           error: 'Roll number must be in 24HM1A3001–24HM1A30G7 or 25HM5A3001–25HM5A3011.',
         });
       }
+      if (!/^\d{6}$/.test(password)) {
+        return sendJson(res, 400, { error: 'Password must be exactly 6 numeric digits (0–9).' });
+      }
 
       const student = await db.get(
         'SELECT roll_number, email, password_hash FROM students WHERE roll_number = ?',
@@ -381,7 +388,7 @@ const server = http.createServer(async (req, res) => {
       if (student.email !== email) {
         return sendJson(res, 401, { error: 'Email does not match this student account.' });
       }
-      if (!verifyPassword(password, student.password_hash)) {
+      if (!(await verifyPassword(password, student.password_hash))) {
         return sendJson(res, 401, { error: 'Incorrect password.' });
       }
 
@@ -524,14 +531,14 @@ const server = http.createServer(async (req, res) => {
         const body = await readBody(req);
         const roll = normalizeRollNumber(body.rollNumber);
         const newPassword = String(body.newPassword || '');
-        if (!isValidAllowedRollNumber(roll) || newPassword.length < 4) {
-          return sendJson(res, 400, { error: 'Valid roll number and password (min 4 chars) required.' }, req);
+        if (!isValidAllowedRollNumber(roll) || !/^\d{6}$/.test(newPassword)) {
+          return sendJson(res, 400, { error: 'Valid roll number and 6-digit numeric password required.' }, req);
         }
         const exists = await db.get('SELECT roll_number FROM students WHERE roll_number = ?', roll);
         if (!exists) return sendJson(res, 404, { error: 'Student is not registered.' }, req);
         await db.run(
           'UPDATE students SET password_hash = ? WHERE roll_number = ?',
-          hashPassword(newPassword),
+          await hashPassword(newPassword),
           roll
         );
         return sendJson(res, 200, { ok: true }, req);
@@ -717,8 +724,13 @@ const server = http.createServer(async (req, res) => {
         if (!sec) return sendJson(res, 400, { error: 'Invalid section.' });
 
         if (parts.length === 3 && req.method === 'GET') {
+          if (timetableCache.has(sec)) {
+            return sendJson(res, 200, { timetable: timetableCache.get(sec) }, req);
+          }
           const row = await db.get('SELECT data_json FROM timetables WHERE section = ?', sec);
-          return sendJson(res, 200, { timetable: row ? JSON.parse(row.data_json) : null });
+          const parsed = row ? JSON.parse(row.data_json) : null;
+          timetableCache.set(sec, parsed);
+          return sendJson(res, 200, { timetable: parsed }, req);
         }
 
         if (parts.length === 3 && req.method === 'PUT') {
@@ -735,12 +747,14 @@ const server = http.createServer(async (req, res) => {
             JSON.stringify(tt),
             new Date().toISOString()
           );
+          timetableCache.set(sec, tt);
           broadcastTimetableUpdate(sec);
           return sendJson(res, 200, { timetable: tt }, req);
         }
 
         if (parts.length === 4 && parts[3] === 'reset' && req.method === 'POST') {
           await db.run('DELETE FROM timetables WHERE section = ?', sec);
+          timetableCache.set(sec, null);
           broadcastTimetableUpdate(sec);
           return sendJson(res, 200, { reset: true }, req);
         }

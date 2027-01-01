@@ -374,11 +374,11 @@ h1, h2, h3 {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: linear-gradient(180deg, rgba(12, 16, 28, 0.86), rgba(8, 11, 19, 0.72));
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  background: linear-gradient(180deg, rgba(12, 16, 28, 0.92), rgba(8, 11, 19, 0.86));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid rgba(250, 204, 21, 0.22);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 232, 145, 0.16);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 232, 145, 0.14);
 }
 
 .top-bar-inner {
@@ -452,6 +452,7 @@ h1, h2, h3 {
 
 .theme-toggle-btn {
   min-height: 36px;
+  min-width: 84px;
   border-radius: 12px;
 }
 
@@ -590,6 +591,7 @@ h1, h2, h3 {
   }
   .theme-toggle-btn {
     width: 34px;
+    min-width: 34px;
     min-height: 34px;
     height: 34px;
     padding: 0;
@@ -671,7 +673,7 @@ h1, h2, h3 {
   border-color: rgba(255, 255, 255, 0.15);
 }
 
-/* 3D Tactile Marble Buttons with Liquid Shimmer */
+/* Strictly Stationary 3D Marble Buttons (no move, tilt, or resize on hover/click) */
 .btn {
   position: relative;
   overflow: hidden;
@@ -694,54 +696,22 @@ h1, h2, h3 {
     0 6px 14px rgba(0, 0, 0, 0.45),
     inset 0 1.5px 0 rgba(255, 255, 255, 0.22),
     inset 0 -2px 4px rgba(0, 0, 0, 0.45);
-  transition: transform 0.14s var(--ease-spring), border-color 0.16s ease, box-shadow 0.16s ease;
-}
-
-.btn::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 55%;
-  height: 100%;
-  background: linear-gradient(90deg, transparent, rgba(255, 245, 200, 0.34), rgba(255, 255, 255, 0.16), transparent);
-  transform: translateX(-140%) skewX(-20deg);
-  pointer-events: none;
-}
-
-.btn:hover:not(:disabled)::after {
-  animation: paperShadeSweep 0.72s var(--ease-spring);
+  transform: none !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .btn:hover:not(:disabled) {
   border-color: rgba(250, 204, 21, 0.48);
-  transform: perspective(600px) rotateX(4deg) translateY(-1.5px);
+  transform: none !important;
   box-shadow:
-    0 12px 24px rgba(0, 0, 0, 0.48),
-    0 0 18px rgba(250, 204, 21, 0.16),
+    0 8px 18px rgba(0, 0, 0, 0.48),
+    0 0 14px rgba(250, 204, 21, 0.14),
     inset 0 1.5px 0 rgba(255, 234, 158, 0.34);
 }
 
-.btn::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 90px;
-  height: 90px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(254, 240, 138, 0.55) 0%, transparent 70%);
-  transform: translate(-50%, -50%) scale(0);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.btn:active:not(:disabled)::before {
-  animation: marbleClickRing 0.45s var(--ease-spring);
-}
-
 .btn:active:not(:disabled) {
-  transform: scale(0.94) translateY(1px);
+  transform: none !important;
+  border-color: rgba(250, 204, 21, 0.65);
 }
 
 .btn:disabled {
@@ -866,8 +836,7 @@ h1, h2, h3 {
 .roll-dropdown-toggle {
   position: absolute;
   right: 5px;
-  top: 50%;
-  transform: translateY(-50%);
+  top: 5px;
   width: 34px;
   height: 34px;
   border-radius: 9px;
@@ -877,7 +846,8 @@ h1, h2, h3 {
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: background 0.16s ease, border-color 0.16s ease;
+  transform: none !important;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .roll-dropdown-toggle:hover {
@@ -1004,12 +974,12 @@ h1, h2, h3 {
   padding: 6px;
   border-radius: 24px;
   background:
-    linear-gradient(145deg, rgba(255, 255, 255, 0.08), rgba(12, 16, 28, 0.85));
-  backdrop-filter: blur(24px) saturate(185%);
-  -webkit-backdrop-filter: blur(24px) saturate(185%);
+    linear-gradient(145deg, rgba(255, 255, 255, 0.08), rgba(12, 16, 28, 0.92));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   border: 1px solid rgba(250, 204, 21, 0.28);
   box-shadow:
-    0 18px 40px rgba(0, 0, 0, 0.72),
+    0 14px 32px rgba(0, 0, 0, 0.65),
     inset 0 1.5px 0 rgba(255, 234, 158, 0.24);
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1031,11 +1001,12 @@ h1, h2, h3 {
   font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.22s var(--ease-spring);
+  transform: none !important;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 
 .nav-item:active {
-  transform: scale(0.94);
+  transform: none !important;
 }
 
 .nav-item.active {
@@ -1136,14 +1107,15 @@ h1, h2, h3 {
   font-weight: 600;
   cursor: pointer;
   position: relative;
+  transform: none !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  transition: transform 0.15s var(--ease-spring), background 0.16s ease, border-color 0.16s ease;
+  transition: background 0.14s ease, border-color 0.14s ease;
 }
 
 .calendar-day:hover {
   background: rgba(250, 204, 21, 0.15);
   border-color: rgba(250, 204, 21, 0.38);
-  transform: translateY(-1px);
+  transform: none !important;
 }
 
 .calendar-day.selected {
